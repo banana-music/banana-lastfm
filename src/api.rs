@@ -42,8 +42,31 @@ pub struct Service {
     desk: Option<std::path::PathBuf>,
 }
 
+/// The key and secret this build was made with: letters and digits.
 fn usable(value: &str) -> bool {
     !value.is_empty() && value.len() <= 64 && value.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// A token from `auth.getToken`. Last.fm's are 32 characters of letters, digits, `-` and `_`.
+fn usable_token(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+/// `value` as it may stand in a link's query: anything but letters, digits and `-._~` written as `%XX`.
+fn query_value(value: &str) -> String {
+    let mut text = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            text.push(char::from(byte));
+        } else {
+            let _ = write!(text, "%{byte:02X}");
+        }
+    }
+    text
 }
 
 impl Service {
@@ -100,7 +123,11 @@ impl Service {
 
     /// The page where the listener allows `token`.
     pub fn sign_in_url(&self, token: &str) -> String {
-        format!("{SIGN_IN_URL}?api_key={}&token={token}", self.key)
+        format!(
+            "{SIGN_IN_URL}?api_key={}&token={}",
+            query_value(&self.key),
+            query_value(token)
+        )
     }
 
     /// The signed form of one method.
@@ -161,7 +188,7 @@ impl Service {
         let answer = self.call("auth.getToken", Vec::new(), "token")?;
         answer["token"]
             .as_str()
-            .filter(|token| usable(token))
+            .filter(|token| usable_token(token))
             .map(str::to_owned)
             .ok_or(Error::Later)
     }
@@ -229,8 +256,11 @@ fn stand_in_answer(dir: &std::path::Path, form: &[(String, String)]) -> String {
         r#"{"error":9,"message":"invalid session"}"#
     } else {
         match method {
-            "auth.getToken" => r#"{"token":"standin0token"}"#,
-            "auth.getSession" => r#"{"session":{"name":"stand-in listener","key":"standinkey"}}"#,
+            // Shaped like Last.fm's own: 32 characters, with `-` and `_` among them.
+            "auth.getToken" => r#"{"token":"stand-in_token-0123456789_abcdef"}"#,
+            "auth.getSession" => {
+                r#"{"session":{"name":"stand-in listener","key":"stand-in_session-key_0123456789"}}"#
+            }
             "track.scrobble" => r#"{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}"#,
             _ => r#"{"nowplaying":{}}"#,
         }
@@ -260,7 +290,29 @@ fn fields(params: &mut Vec<(String, String)>, song: &Song, at: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, read};
+    use super::{Error, query_value, read, usable, usable_token};
+
+    #[test]
+    fn a_token_may_hold_dashes_and_underscores_and_nothing_that_changes_the_link() {
+        for good in ["a1B2-c3D4_e5F6-g7H8_i9J0-k1L2_m3", "-_-_", "abc123"] {
+            assert!(usable_token(good), "{good}");
+        }
+        for bad in [
+            "",
+            "abc&api_key=other",
+            "abc def",
+            "abc#x",
+            "abc/../x",
+            "é",
+            &"a".repeat(65),
+        ] {
+            assert!(!usable_token(bad), "{bad}");
+        }
+        // The key and secret stay letters and digits.
+        assert!(!usable("key-1"));
+        assert_eq!(query_value("a1-_.~"), "a1-_.~");
+        assert_eq!(query_value("a&b=c d"), "a%26b%3Dc%20d");
+    }
 
     #[test]
     fn only_errors_about_the_plays_let_them_go() {

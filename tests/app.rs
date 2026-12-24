@@ -181,12 +181,14 @@ fn sign_in_gives_the_page_to_open_and_disconnect_removes_everything() {
     let out = run.says(json!({"type": "account", "id": 2, "action": "signIn"}));
     assert!(matches!(out.calls.as_slice(), [Call::Token]));
     assert!(out.frames.is_empty());
-    let out = run
-        .app
-        .answer(Answer::Token(Ok("abc123".into())), run.now(), NOW);
+    let out = run.app.answer(
+        Answer::Token(Ok("Ab3-dE6_gH9-jK2_mN5-pQ8_sT1-vW4_".into())),
+        run.now(),
+        NOW,
+    );
     assert_eq!(
         out.frames[0]["authUrl"],
-        "https://www.last.fm/api/auth?api_key=testkey&token=abc123"
+        "https://www.last.fm/api/auth?api_key=testkey&token=Ab3-dE6_gH9-jK2_mN5-pQ8_sT1-vW4_"
     );
     // Asked often by Banana, seldom of Last.fm.
     let status = json!({"type": "account", "id": 3, "action": "status"});
@@ -197,8 +199,11 @@ fn sign_in_gives_the_page_to_open_and_disconnect_removes_everything() {
         [Call::Session(_)]
     ));
     let session = Ok(("listener".to_owned(), "key2".to_owned()));
-    run.app
-        .answer(Answer::Session("abc123".into(), session), run.now(), NOW);
+    run.app.answer(
+        Answer::Session("Ab3-dE6_gH9-jK2_mN5-pQ8_sT1-vW4_".into(), session),
+        run.now(),
+        NOW,
+    );
     assert_eq!(run.says(status.clone()).frames[0]["signedIn"], true);
 
     run.song(5, 200);

@@ -2,7 +2,7 @@
 //! waits on the network, so what Banana says is always read at once and timed right.
 
 use crate::api::{Error, Service};
-use crate::play::{Play, Song};
+use crate::play::{MAX_TEXT_CHARS, Play, Song};
 use crate::store::{MAX_BATCH, Store, Waiting};
 use serde_json::{Value, json};
 use std::hash::{BuildHasher, RandomState};
@@ -150,7 +150,7 @@ impl App {
                     message[name]
                         .as_str()
                         .filter(|text| !text.is_empty())
-                        .map(str::to_owned)
+                        .map(|text| text.chars().take(MAX_TEXT_CHARS).collect::<String>())
                 };
                 if let (Some(artist), Some(title)) = (text("artist"), text("title")) {
                     let song = Song {
@@ -160,10 +160,12 @@ impl App {
                         duration_ms: ms("durationMs"),
                     };
                     let started_at = message["startedAt"].as_u64().unwrap_or(now_secs);
-                    // Sent once, only when asked for, and not while Last.fm asked for quiet.
+                    // Sent once, only when asked for, not while a call waits, and not for a day after Last.fm asked
+                    // for quiet. The plays go first.
                     if message["nowPlaying"] == true
                         && let Some(key) = self.key()
                         && self.wait.is_zero()
+                        && !self.store.now_playing_paused(now_secs)
                     {
                         out.calls.push(Call::NowPlaying(key, song.clone()));
                     }
@@ -274,7 +276,10 @@ impl App {
             }
             Answer::NowPlaying(result) => match result {
                 Err(Error::Session) => self.refused(&mut out),
-                Err(Error::RateLimited) => self.hold(LIMITED, now),
+                Err(Error::RateLimited) => {
+                    self.store.pause_now_playing(now_secs);
+                    self.hold(LIMITED, now);
+                }
                 _ => {}
             },
             Answer::Scrobbled(sent, result) => {
@@ -289,6 +294,7 @@ impl App {
                     Err(Error::Session) => self.refused(&mut out),
                     Err(Error::RateLimited) => {
                         self.owed = true;
+                        self.store.pause_now_playing(now_secs);
                         self.hold(LIMITED, now);
                     }
                     Err(Error::Later) => {

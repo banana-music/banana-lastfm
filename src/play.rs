@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 const MIN_SONG_MS: u32 = 30_000;
 const MAX_NEEDED_MS: u64 = 240_000;
+/// The longest artist, title or album kept. Longer ones are cut, so that two weeks of plays always fit on disk.
+pub const MAX_TEXT_CHARS: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Song {

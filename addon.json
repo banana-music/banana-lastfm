@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "lastfm",
+  "name": "Last.fm",
+  "version": "0.1.0",
+  "kind": "provider",
+  "description": "Scrobbles the Apple Music and Spotify songs you play to your Last.fm account.",
+  "disclaimer": "Sends the artist, title, album and length of the Apple Music and Spotify songs you play to Last.fm.",
+  "homepage": "https://github.com/banana-music/banana-lastfm",
+  "provider": {
+    "source": "lastfm",
+    "executable": "bin/banana-lastfm.exe",
+    "capabilities": ["account", "listen"]
+  }
+}

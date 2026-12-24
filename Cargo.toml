@@ -1,0 +1,23 @@
+[package]
+name = "banana-lastfm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "banana_lastfm"
+path = "src/lib.rs"
+
+[[bin]]
+name = "banana-lastfm"
+path = "src/main.rs"
+
+[dependencies]
+md-5 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls"] }
+
+[profile.release]
+strip = true
+lto = true

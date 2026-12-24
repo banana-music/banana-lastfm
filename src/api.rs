@@ -1,0 +1,207 @@
+//! The calls the add-on makes to Last.fm's API: signing in, scrobbling and "now playing". Nothing else is used.
+
+use crate::play::Song;
+use crate::store::Waiting;
+use md5::{Digest, Md5};
+use serde_json::Value;
+use std::fmt::Write as _;
+use std::io::{self, Read};
+use std::time::Duration;
+
+const API_URL: &str = "https://ws.audioscrobbler.com/2.0/";
+const SIGN_IN_URL: &str = "https://www.last.fm/api/auth";
+const TIMEOUT: Duration = Duration::from_secs(10);
+/// More than an answer about 50 plays.
+const MAX_ANSWER_BYTES: u64 = 256 * 1024;
+
+/// Why a call did not work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// The session is no longer good: the listener has to connect again.
+    Session,
+    /// The listener has not allowed the token yet.
+    NotAllowedYet,
+    /// Too many requests. Wait long.
+    RateLimited,
+    /// Not reached, busy or down. The same call may work later.
+    Later,
+    /// Refused for what it holds. It would be refused again.
+    Refused,
+}
+
+/// Where Last.fm is and the two values that name this add-on to it. A key of the listener's own could be put here
+/// instead.
+#[derive(Clone)]
+pub struct Service {
+    api_url: String,
+    key: String,
+    secret: String,
+    agent: ureq::Agent,
+}
+
+fn usable(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 64 && value.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+impl Service {
+    /// The key and secret this build was made with (`BANANA_LASTFM_API_KEY`, `BANANA_LASTFM_SECRET`), or `None`.
+    pub fn built() -> Option<Self> {
+        // A debug build can talk to a stand-in on this PC instead, which needs no real key.
+        #[cfg(debug_assertions)]
+        if let Some(service) = std::env::var("BANANA_LASTFM_TEST_URL")
+            .ok()
+            .and_then(|url| Self::stand_in(&url))
+        {
+            return Some(service);
+        }
+        let key = option_env!("BANANA_LASTFM_API_KEY")?.trim();
+        let secret = option_env!("BANANA_LASTFM_SECRET")?.trim();
+        (usable(key) && usable(secret)).then(|| Self::new(API_URL.into(), key, secret, true))
+    }
+
+    /// A stand-in on this PC, written `http://127.0.0.1:<port>`. Debug builds only.
+    #[cfg(debug_assertions)]
+    pub fn stand_in(url: &str) -> Option<Self> {
+        let port = url.strip_prefix("http://127.0.0.1:")?;
+        port.parse::<u16>().ok()?;
+        let api_url = format!("{url}/2.0/");
+        Some(Self::new(api_url, "testkey", "testsecret", false))
+    }
+
+    fn new(api_url: String, key: &str, secret: &str, https_only: bool) -> Self {
+        Self {
+            api_url,
+            key: key.into(),
+            secret: secret.into(),
+            agent: ureq::Agent::config_builder()
+                .https_only(https_only)
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .timeout_global(Some(TIMEOUT))
+                .user_agent(concat!("BananaLastfm/", env!("CARGO_PKG_VERSION")))
+                .build()
+                .new_agent(),
+        }
+    }
+
+    /// The page where the listener allows `token`.
+    pub fn sign_in_url(&self, token: &str) -> String {
+        format!("{SIGN_IN_URL}?api_key={}&token={token}", self.key)
+    }
+
+    /// The signed form of one method.
+    fn form(&self, method: &str, mut params: Vec<(String, String)>) -> Vec<(String, String)> {
+        params.push(("method".into(), method.into()));
+        params.push(("api_key".into(), self.key.clone()));
+        params.sort();
+        let mut text = String::new();
+        for (name, value) in &params {
+            text.push_str(name);
+            text.push_str(value);
+        }
+        text.push_str(&self.secret);
+        let mut signature = String::with_capacity(32);
+        for byte in Md5::digest(text.as_bytes()) {
+            let _ = write!(signature, "{byte:02x}");
+        }
+        params.push(("api_sig".into(), signature));
+        // Not part of the signature.
+        params.push(("format".into(), "json".into()));
+        params
+    }
+
+    fn post(&self, form: &[(String, String)]) -> io::Result<String> {
+        let response = self
+            .agent
+            .post(&self.api_url)
+            .send_form(form.iter().map(|(name, value)| (name, value)))
+            .map_err(io::Error::other)?;
+        let mut body = String::new();
+        response
+            .into_body()
+            .into_reader()
+            .take(MAX_ANSWER_BYTES)
+            .read_to_string(&mut body)?;
+        Ok(body)
+    }
+
+    /// Sends one method. The answer must hold `expected`.
+    fn call(
+        &self,
+        method: &str,
+        params: Vec<(String, String)>,
+        expected: &str,
+    ) -> Result<Value, Error> {
+        let body = self
+            .post(&self.form(method, params))
+            .map_err(|_| Error::Later)?;
+        read(&body, expected)
+    }
+
+    /// A token the listener is asked to allow.
+    pub fn token(&self) -> Result<String, Error> {
+        let answer = self.call("auth.getToken", Vec::new(), "token")?;
+        answer["token"]
+            .as_str()
+            .filter(|token| usable(token))
+            .map(str::to_owned)
+            .ok_or(Error::Later)
+    }
+
+    /// The user name and session key, once the listener has allowed `token`.
+    pub fn session(&self, token: &str) -> Result<(String, String), Error> {
+        let params = vec![("token".into(), token.into())];
+        let answer = self.call("auth.getSession", params, "session")?;
+        let text = |name: &str| {
+            answer["session"][name]
+                .as_str()
+                .filter(|text| !text.is_empty() && text.len() <= 128)
+                .map(str::to_owned)
+                .ok_or(Error::Later)
+        };
+        Ok((text("name")?, text("key")?))
+    }
+
+    pub fn now_playing(&self, session_key: &str, song: &Song) -> Result<(), Error> {
+        let mut params = vec![("sk".into(), session_key.into())];
+        fields(&mut params, song, "");
+        self.call("track.updateNowPlaying", params, "nowplaying")
+            .map(|_| ())
+    }
+
+    pub fn scrobble(&self, session_key: &str, plays: &[Waiting]) -> Result<(), Error> {
+        let mut params = vec![("sk".into(), session_key.into())];
+        for (index, play) in plays.iter().enumerate() {
+            let at = format!("[{index}]");
+            fields(&mut params, &play.song, &at);
+            params.push((format!("timestamp{at}"), play.at.to_string()));
+        }
+        self.call("track.scrobble", params, "scrobbles").map(|_| ())
+    }
+}
+
+fn read(body: &str, expected: &str) -> Result<Value, Error> {
+    let answer: Value = serde_json::from_str(body).map_err(|_| Error::Later)?;
+    match answer.get("error").and_then(Value::as_u64) {
+        Some(9) => Err(Error::Session),
+        Some(14) => Err(Error::NotAllowedYet),
+        Some(29) => Err(Error::RateLimited),
+        // Operation failed, service offline, temporarily unavailable.
+        Some(8 | 11 | 16) => Err(Error::Later),
+        Some(_) => Err(Error::Refused),
+        None if answer.get(expected).is_some() => Ok(answer),
+        None => Err(Error::Later),
+    }
+}
+
+/// The fields of one song, with `at` after each name in a batch.
+fn fields(params: &mut Vec<(String, String)>, song: &Song, at: &str) {
+    params.push((format!("artist{at}"), song.artist.clone()));
+    params.push((format!("track{at}"), song.title.clone()));
+    if let Some(album) = &song.album {
+        params.push((format!("album{at}"), album.clone()));
+    }
+    if let Some(ms) = song.duration_ms {
+        params.push((format!("duration{at}"), (ms / 1000).to_string()));
+    }
+}

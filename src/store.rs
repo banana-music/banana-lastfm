@@ -1,0 +1,131 @@
+//! What the add-on keeps in its sandbox folder: the sign-in, and the plays that could not be sent yet.
+
+use crate::play::Song;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// The most plays kept. The oldest goes first.
+pub const MAX_WAITING: usize = 200;
+/// The most Last.fm takes in one request.
+pub const MAX_BATCH: usize = 50;
+/// Last.fm ignores plays much older than this.
+const MAX_AGE_SECS: u64 = 14 * 24 * 60 * 60;
+const MAX_FILE_BYTES: u64 = 512 * 1024;
+const SESSION: &str = "session.json";
+const WAITING: &str = "waiting.json";
+
+/// The sign-in. `key` is Last.fm's session key, a secret. It is gone, and the name stays, once Last.fm refused it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Session {
+    pub name: String,
+    pub key: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    #[serde(flatten)]
+    pub song: Song,
+    /// When the play started, in seconds since 1970.
+    pub at: u64,
+}
+
+fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    let size = fs::metadata(path).ok()?.len();
+    (size <= MAX_FILE_BYTES).then_some(())?;
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, serde_json::to_vec(value)?)?;
+    fs::rename(&temporary, path)
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+pub struct Store {
+    dir: PathBuf,
+    pub session: Option<Session>,
+    pub waiting: Vec<Waiting>,
+}
+
+impl Store {
+    pub fn open(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_owned(),
+            session: load(&dir.join(SESSION)),
+            waiting: load(&dir.join(WAITING)).unwrap_or_default(),
+        }
+    }
+
+    /// Keeps a new sign-in. Plays that wait for another account are dropped.
+    pub fn sign_in(&mut self, name: String, key: String) -> io::Result<()> {
+        if self.session.as_ref().is_none_or(|old| old.name != name) {
+            self.waiting.clear();
+            self.save_waiting();
+        }
+        let session = Session {
+            name,
+            key: Some(key),
+        };
+        save(&self.dir.join(SESSION), &session)?;
+        self.session = Some(session);
+        Ok(())
+    }
+
+    /// Last.fm refused the key. The plays wait for the next sign-in to the same account.
+    pub fn refused(&mut self) {
+        if let Some(session) = &mut self.session {
+            session.key = None;
+            let _ = save(&self.dir.join(SESSION), session);
+        }
+    }
+
+    /// Removes the sign-in and every waiting play.
+    pub fn forget(&mut self) -> io::Result<()> {
+        remove(&self.dir.join(SESSION))?;
+        remove(&self.dir.join(WAITING))?;
+        self.session = None;
+        self.waiting.clear();
+        Ok(())
+    }
+
+    pub fn push(&mut self, play: Waiting) {
+        self.waiting.push(play);
+        let over = self.waiting.len().saturating_sub(MAX_WAITING);
+        self.waiting.drain(..over);
+        self.save_waiting();
+    }
+
+    pub fn drop_old(&mut self, now: u64) {
+        let before = self.waiting.len();
+        self.waiting
+            .retain(|play| now.saturating_sub(play.at) <= MAX_AGE_SECS);
+        if self.waiting.len() != before {
+            self.save_waiting();
+        }
+    }
+
+    /// Takes away the plays of `sent`, which Last.fm has answered for.
+    pub fn sent(&mut self, sent: &[Waiting]) {
+        self.waiting.retain(|play| !sent.contains(play));
+        self.save_waiting();
+    }
+
+    /// A list that cannot be written is still sent from memory while the add-on runs.
+    fn save_waiting(&self) {
+        let path = self.dir.join(WAITING);
+        let _ = if self.waiting.is_empty() {
+            remove(&path)
+        } else {
+            save(&path, &self.waiting)
+        };
+    }
+}

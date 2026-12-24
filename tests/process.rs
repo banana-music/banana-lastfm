@@ -36,7 +36,7 @@ fn stand_in(down: Arc<AtomicBool>) -> (String, mpsc::Receiver<String>) {
             let answer = if down.load(Ordering::SeqCst) {
                 r#"{"error":11}"#
             } else if form.contains("method=auth.getToken") {
-                r#"{"token":"abc123"}"#
+                r#"{"token":"Ab3-dE6_gH9-jK2_mN5-pQ8_sT1-vW4_"}"#
             } else if form.contains("method=auth.getSession") {
                 r#"{"session":{"name":"listener","key":"sessionkey"}}"#
             } else if form.contains("method=track.scrobble") {
@@ -105,7 +105,7 @@ fn a_play_reaches_last_fm_after_a_sign_in_and_waits_while_it_is_offline() {
         add_on.hear()["authUrl"]
             .as_str()
             .unwrap()
-            .ends_with("token=abc123")
+            .ends_with("token=Ab3-dE6_gH9-jK2_mN5-pQ8_sT1-vW4_")
     );
     assert!(call().contains("method=auth.getToken"));
     thread::sleep(Duration::from_millis(6_100));

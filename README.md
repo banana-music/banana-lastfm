@@ -29,13 +29,13 @@ Only these API methods are used, all over HTTPS to `ws.audioscrobbler.com`:
 |---|---|---|
 | `auth.getToken`, `auth.getSession` | While you connect | The add-on's API key and the sign-in token |
 | `track.scrobble` | In groups of up to 50 | Artist, title, album, length and start time of each play, with your session key |
-| `track.updateNowPlaying` | When a song starts, only with that setting on | Artist, title, album and length, with your session key |
+| `track.updateNowPlaying` | When a song starts, when Banana asks for it (it does whenever Last.fm is on) | Artist, title, album and length, with your session key |
 
 Last.fm sees your IP address and ordinary request details, and handles all of this under its own [privacy policy](https://www.last.fm/legal/privacy).
 
 ## Requests and limits
 
-Last.fm allows one developer's key about 50,000 requests a month across all of its users. Grouped sending keeps one listener at about 60 to 120 requests a month for 20 songs a day, or about 700 with now playing on. After a "too many requests" answer the add-on waits at least 7 minutes and up to 9 hours. After a failed call it waits at least 30 seconds, and up to 90 minutes after many. Each wait is spread so that many copies don't ask at once.
+Last.fm allows one developer's key about 50,000 requests a month across all of its users. Grouped sending keeps one listener at about 60 to 120 requests a month for 20 songs a day, plus about 600 for showing the song playing now. After a "too many requests" answer the add-on waits at least 7 minutes and up to 9 hours. After a failed call it waits at least 30 seconds, and up to 90 minutes after many. Each wait is spread so that many copies don't ask at once.
 
 ## For developers
 

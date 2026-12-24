@@ -58,6 +58,22 @@ fn send_last(service: Service, call: Call, store: &mut Store) {
     }
 }
 
+/// Debug builds made with `BANANA_LASTFM_STAND_IN=1` only: writes down what Banana said, for a check in a test copy.
+#[cfg(debug_assertions)]
+fn stand_in_heard(dir: &std::path::Path, message: &Value) {
+    use std::io::Write as _;
+    if option_env!("BANANA_LASTFM_STAND_IN") != Some("1") {
+        return;
+    }
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("stand-in-heard.jsonl"))
+    {
+        let _ = writeln!(log, "{message}");
+    }
+}
+
 fn main() -> ExitCode {
     let Some(dir) = std::env::var_os("BANANA_ADDON_DATA")
         .map(PathBuf::from)
@@ -70,9 +86,13 @@ fn main() -> ExitCode {
     let mut app = App::new(service.clone(), Store::open(&dir), Instant::now());
     let (events, incoming) = mpsc::channel();
     let banana = events.clone();
+    #[cfg(debug_assertions)]
+    let dir_for_log = dir.clone();
     thread::spawn(move || {
         let mut input = BufReader::new(io::stdin());
         while let Ok(Some(message)) = frames::read(&mut input) {
+            #[cfg(debug_assertions)]
+            stand_in_heard(&dir_for_log, &message);
             if message["type"] == "shutdown" || banana.send(Event::Banana(message)).is_err() {
                 break;
             }

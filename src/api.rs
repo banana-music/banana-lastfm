@@ -37,6 +37,9 @@ pub struct Service {
     key: String,
     secret: String,
     agent: ureq::Agent,
+    /// Debug builds only: a stand-in Last.fm in this folder instead of the network (see [`Service::built`]).
+    #[cfg(debug_assertions)]
+    desk: Option<std::path::PathBuf>,
 }
 
 fn usable(value: &str) -> bool {
@@ -52,6 +55,15 @@ impl Service {
             .ok()
             .and_then(|url| Self::stand_in(&url))
         {
+            return Some(service);
+        }
+        // Inside Banana's sandbox a stand-in on this PC can't be reached, so a debug build made with
+        // `BANANA_LASTFM_STAND_IN=1` answers itself and writes each call to its data folder (`stand-in-calls.jsonl`).
+        #[cfg(debug_assertions)]
+        if option_env!("BANANA_LASTFM_STAND_IN") == Some("1") {
+            let dir = std::env::var_os("BANANA_ADDON_DATA")?;
+            let mut service = Self::new(String::new(), "testkey", "testsecret", false);
+            service.desk = Some(dir.into());
             return Some(service);
         }
         let key = option_env!("BANANA_LASTFM_API_KEY")?.trim();
@@ -81,6 +93,8 @@ impl Service {
                 .user_agent(concat!("BananaLastfm/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .new_agent(),
+            #[cfg(debug_assertions)]
+            desk: None,
         }
     }
 
@@ -111,6 +125,10 @@ impl Service {
     }
 
     fn post(&self, form: &[(String, String)]) -> io::Result<String> {
+        #[cfg(debug_assertions)]
+        if let Some(dir) = &self.desk {
+            return Ok(stand_in_answer(dir, form));
+        }
         let response = self
             .agent
             .post(&self.api_url)
@@ -194,6 +212,38 @@ fn read(body: &str, expected: &str) -> Result<Value, Error> {
         None if answer.get(expected).is_some() => Ok(answer),
         None => Err(Error::Later),
     }
+}
+
+/// The stand-in's answer to one call, which it also writes down. A file `stand-in-offline` in the folder makes it
+/// answer as if Last.fm were down, and `stand-in-refuse` as if the session key were withdrawn.
+#[cfg(debug_assertions)]
+fn stand_in_answer(dir: &std::path::Path, form: &[(String, String)]) -> String {
+    use std::io::Write as _;
+    let method = form
+        .iter()
+        .find(|(name, _)| name == "method")
+        .map_or("", |(_, value)| value.as_str());
+    let answer = if dir.join("stand-in-offline").exists() {
+        r#"{"error":11,"message":"offline"}"#
+    } else if dir.join("stand-in-refuse").exists() && method.starts_with("track.") {
+        r#"{"error":9,"message":"invalid session"}"#
+    } else {
+        match method {
+            "auth.getToken" => r#"{"token":"standin0token"}"#,
+            "auth.getSession" => r#"{"session":{"name":"stand-in listener","key":"standinkey"}}"#,
+            "track.scrobble" => r#"{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}"#,
+            _ => r#"{"nowplaying":{}}"#,
+        }
+    };
+    let line = serde_json::json!({"form": form, "answer": answer});
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("stand-in-calls.jsonl"))
+    {
+        let _ = writeln!(log, "{line}");
+    }
+    answer.to_owned()
 }
 
 /// The fields of one song, with `at` after each name in a batch.

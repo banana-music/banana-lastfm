@@ -1,0 +1,79 @@
+An optional add-on for [Banana](https://github.com/banana-music/banana) that scrobbles the Apple Music and Spotify songs you play to your Last.fm account. Banana works fine without it.
+
+> [!NOTE]
+> Early work. It is not released yet, and it has not been tried with a real Last.fm account.
+
+## What it does
+
+- Connect your Last.fm account from Banana's Settings, under Integrations. You sign in and allow the add-on on Last.fm's own page in your browser. Banana and the add-on never see your password.
+- Scrobble songs you play for half their length or 4 minutes, whichever comes first. Songs of 30 seconds or less don't count, and neither do pauses or parts you skip.
+- Send scrobbles in groups: when 10 are waiting, after 5 minutes without music, and when Banana closes or starts again. They can reach your profile late.
+- Keep plays that could not be sent, such as while you're offline, and send them later. It keeps the newest 200, for at most 14 days.
+- Show on Last.fm what is playing now, if you turn that on. It's off by default.
+
+Banana tells the add-on only about songs from Apple Music and from the Spotify add-on: the artist, title, album and length, when the song started, and when you pause, resume, skip ahead or stop. It never tells it about songs from your PC, SoundCloud or the demo.
+
+## Install
+
+1. In Banana, open Settings, then Integrations.
+2. Find Last.fm and press Install.
+3. Press Connect and allow the add-on on Last.fm's page.
+
+**Disconnect** deletes the sign-in, your Last.fm user name and the plays still waiting. **Uninstall** also removes the add-on and its data folder. What Last.fm already has stays there until you delete it on Last.fm, where you can also take away the add-on's access.
+
+## What it sends to Last.fm
+
+Only these API methods are used, all over HTTPS to `ws.audioscrobbler.com`:
+
+| Method | When | What it carries |
+|---|---|---|
+| `auth.getToken`, `auth.getSession` | While you connect | The add-on's API key and the sign-in token |
+| `track.scrobble` | In groups of up to 50 | Artist, title, album, length and start time of each play, with your session key |
+| `track.updateNowPlaying` | When a song starts, only with that setting on | Artist, title, album and length, with your session key |
+
+Last.fm sees your IP address and ordinary request details, and handles all of this under its own [privacy policy](https://www.last.fm/legal/privacy).
+
+## Requests and limits
+
+Last.fm allows one developer's key about 50,000 requests a month across all of its users. Grouped sending keeps one listener at about 60 to 120 requests a month for 20 songs a day, or about 700 with now playing on. After a "too many requests" answer the add-on waits at least 7 minutes and up to 9 hours. After a failed call it waits at least 30 seconds, and up to 90 minutes after many. Each wait is spread so that many copies don't ask at once.
+
+## For developers
+
+`addon.json` declares `["account", "listen"]`. The messages are described in Banana's `docs/addons.md`. What the add-on keeps lives in `BANANA_ADDON_DATA`: `session.json` (user name and session key) and `waiting.json` (plays not sent yet).
+
+The release build takes Last.fm's API key and shared secret from `BANANA_LASTFM_API_KEY` and `BANANA_LASTFM_SECRET` at compile time. A build without them can't connect. A debug build can talk to a stand-in server on this PC instead: set `BANANA_LASTFM_TEST_URL` to `http://127.0.0.1:<port>`.
+
+## Build and test
+
+Building needs Rust with the MSVC toolchain on Windows x64 (`rust-toolchain.toml` pins 1.97.1). All tests run offline, against a stand-in server where they need one.
+
+```
+cargo fmt --all --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+node --test tools/release-tools.test.mjs
+```
+
+## Releases
+
+Pushing a tag matching `v<version>` (for example `v0.1.0`) runs `.github/workflows/release.yml` as two jobs on `windows-latest`. Every GitHub Action is pinned to a full commit SHA, and the compiler is pinned in `rust-toolchain.toml`.
+
+1. The `build` job runs with read-only permissions. It runs `cargo test --locked`, checks the licence list, builds `banana-lastfm.exe` in release mode and uploads only the executable. Only the build step gets the repository secrets `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET`, and it fails without them.
+2. The `release` job runs in the protected `release-sign` environment. It stages `bin/banana-lastfm.exe` and `addon.json`, writes `banana-addon.json`, signs those exact bytes with Ed25519 into `banana-addon.json.sig`, checks the signature against `BANANA_ADDON_PUBLIC_KEY` and uploads the four files plus `THIRD-PARTY-LICENSES.txt` as a draft release, to be published by hand.
+
+`BANANA_ADDON_SIGNING_KEY` holds the 32-byte Ed25519 seed as 64 hex characters or base64. `BANANA_ADDON_PUBLIC_KEY` holds the matching public key in the same format.
+
+For a local dry run, run `powershell -File scripts/make-release.ps1`. Output lands in `dist/` and nothing is uploaded.
+
+## Licences
+
+[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) lists every crate built into `banana-lastfm.exe`, with its licence text. Each release carries a copy. After a change to `Cargo.lock`, write it again:
+
+```
+cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > target/metadata.json
+node tools/third-party-licenses.mjs target/metadata.json THIRD-PARTY-LICENSES.txt
+```
+
+CI and the release build fail when the file is out of date.
+
+Last.fm and AudioScrobbler are trademarks of Last.fm Ltd. This add-on is not made or endorsed by Last.fm.

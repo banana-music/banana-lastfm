@@ -188,6 +188,8 @@ fn read(body: &str, expected: &str) -> Result<Value, Error> {
         Some(29) => Err(Error::RateLimited),
         // Operation failed, service offline, temporarily unavailable.
         Some(8 | 11 | 16) => Err(Error::Later),
+        // About this add-on's key or the call itself, not the plays in it: they must not be thrown away.
+        Some(2 | 3 | 10 | 13 | 26) => Err(Error::Later),
         Some(_) => Err(Error::Refused),
         None if answer.get(expected).is_some() => Ok(answer),
         None => Err(Error::Later),
@@ -203,5 +205,26 @@ fn fields(params: &mut Vec<(String, String)>, song: &Song, at: &str) {
     }
     if let Some(ms) = song.duration_ms {
         params.push((format!("duration{at}"), (ms / 1000).to_string()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, read};
+
+    #[test]
+    fn only_errors_about_the_plays_let_them_go() {
+        for code in [2, 3, 8, 10, 11, 13, 16, 26] {
+            let body = format!(r#"{{"error":{code},"message":"x"}}"#);
+            assert_eq!(read(&body, "scrobbles"), Err(Error::Later), "{code}");
+        }
+        assert_eq!(read(r#"{"error":6}"#, "scrobbles"), Err(Error::Refused));
+        assert_eq!(read(r#"{"error":9}"#, "scrobbles"), Err(Error::Session));
+        assert_eq!(
+            read(r#"{"error":29}"#, "scrobbles"),
+            Err(Error::RateLimited)
+        );
+        assert_eq!(read("<html>", "scrobbles"), Err(Error::Later));
+        assert!(read(r#"{"scrobbles":{}}"#, "scrobbles").is_ok());
     }
 }

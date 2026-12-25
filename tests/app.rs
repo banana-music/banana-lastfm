@@ -269,6 +269,14 @@ fn too_many_requests_stops_now_playing_for_a_day_also_after_a_restart() {
     assert!(!run.shown(3));
     run.restart();
     assert!(!run.shown(4));
+    // Nor does connecting again, as the limit is the key's.
+    run.says(json!({"type": "account", "id": 90, "action": "signOut"}));
+    run.app
+        .store
+        .sign_in("listener".into(), "sessionkey".into())
+        .unwrap();
+    run.restart();
+    assert!(!run.shown(40));
     run.pass(20 * 60 * 60);
     assert!(!run.shown(5));
     run.pass(4 * 60 * 60);

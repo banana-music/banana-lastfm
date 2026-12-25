@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 
 const MIN_SONG_MS: u32 = 30_000;
 const MAX_NEEDED_MS: u64 = 240_000;
+/// How long a song has to be heard before it is shown on Last.fm as playing now. Songs skipped before that cost
+/// Last.fm's key no request; a pause stops the clock, and a jump ahead isn't heard.
+pub const NOW_PLAYING_AFTER: Duration = Duration::from_secs(30);
 /// The longest artist, title or album kept. Longer ones are cut, so that two weeks of plays always fit on disk.
 pub const MAX_TEXT_CHARS: usize = 256;
 
@@ -30,10 +33,19 @@ pub struct Play {
     part: Option<(u32, Instant)>,
     heard: Duration,
     counted: bool,
+    /// Banana asked for this play to be shown as playing now, and it hasn't been yet.
+    announce: bool,
 }
 
 impl Play {
-    pub fn new(id: u64, song: Song, started_at: u64, position_ms: u32, now: Instant) -> Self {
+    pub fn new(
+        id: u64,
+        song: Song,
+        started_at: u64,
+        position_ms: u32,
+        now: Instant,
+        announce: bool,
+    ) -> Self {
         Self {
             id,
             song,
@@ -41,7 +53,29 @@ impl Play {
             part: Some((position_ms, now)),
             heard: Duration::ZERO,
             counted: false,
+            announce,
         }
+    }
+
+    /// How long it has been heard by `now`, the part playing now included.
+    fn heard_by(&self, now: Instant) -> Duration {
+        self.heard
+            + self.part.map_or(Duration::ZERO, |(_, since)| {
+                now.saturating_duration_since(since)
+            })
+    }
+
+    /// When it should be shown as playing now, if nothing changes.
+    pub fn announce_due(&self) -> Option<Instant> {
+        let (_, since) = self.part.filter(|_| self.announce)?;
+        Some(since + NOW_PLAYING_AFTER.saturating_sub(self.heard))
+    }
+
+    /// True once, when it has been heard for [`NOW_PLAYING_AFTER`] and was asked to be shown.
+    pub fn take_announce(&mut self, now: Instant) -> bool {
+        let due = self.announce && self.heard_by(now) >= NOW_PLAYING_AFTER;
+        self.announce &= !due;
+        due
     }
 
     /// The part being heard ended at `position_ms`. It counts for no more than the clock says, nor than the song moved.

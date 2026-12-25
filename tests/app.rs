@@ -69,14 +69,18 @@ impl Run {
             "durationMs": seconds * 1000, "positionMs": 0, "startedAt": self.secs(), "nowPlaying": false}))
     }
 
-    /// A song starts, and Banana asks for it to be shown as playing now. True when that is sent.
+    /// A song starts, Banana asks for it to be shown as playing now, and it plays for 30 seconds. True when that is
+    /// sent. Never at once.
     fn shown(&mut self, id: u64) -> bool {
-        let out = self.says(json!({"type": "listenStart", "id": id, "artist": "Made Up",
+        let out = self.ask_shown(id);
+        assert!(!now_playing(&out), "not before 30 seconds");
+        now_playing(&self.pass(30))
+    }
+
+    fn ask_shown(&mut self, id: u64) -> Out {
+        self.says(json!({"type": "listenStart", "id": id, "artist": "Made Up",
             "title": format!("Song {id}"), "durationMs": 200_000, "positionMs": 0, "startedAt": self.secs(),
-            "nowPlaying": true}));
-        out.calls
-            .iter()
-            .any(|call| matches!(call, Call::NowPlaying(..)))
+            "nowPlaying": true}))
     }
 
     /// Like a restart of Banana: a new add-on with what is on disk.
@@ -100,6 +104,88 @@ impl Run {
     fn waiting(&self) -> usize {
         self.app.store.waiting.len()
     }
+}
+
+fn now_playing(out: &Out) -> bool {
+    out.calls
+        .iter()
+        .any(|call| matches!(call, Call::NowPlaying(..)))
+}
+
+#[test]
+fn now_playing_goes_after_30_seconds_heard_and_once() {
+    let mut run = Run::new("np-30");
+    assert!(!now_playing(&run.ask_shown(1)));
+    assert!(!now_playing(&run.pass(29)));
+    // The add-on wakes up for it by itself.
+    let at = run.app.next_tick(run.now()).unwrap();
+    assert!(at <= run.now() + Duration::from_secs(1));
+    assert!(now_playing(&run.pass(1)));
+    assert!(!now_playing(&run.pass(60)));
+    assert!(!now_playing(&run.event("listenPause", 1, 90)));
+    assert!(!now_playing(&run.event("listenResume", 1, 90)));
+}
+
+#[test]
+fn a_pause_stops_the_30_seconds_and_a_jump_ahead_is_not_heard() {
+    let mut run = Run::new("np-pause");
+    run.ask_shown(1);
+    run.pass(20);
+    run.event("listenPause", 1, 20);
+    // Paused for a minute: still not shown, and nothing to wake up for.
+    assert!(!now_playing(&run.pass(60)));
+    run.event("listenResume", 1, 20);
+    assert!(!now_playing(&run.pass(9)));
+    assert!(now_playing(&run.pass(1)));
+
+    run.ask_shown(2);
+    run.pass(5);
+    // A jump from 5 to 150 seconds: only 5 seconds were heard.
+    run.says(json!({"type": "listenSeek", "id": 2, "fromMs": 5_000, "positionMs": 150_000}));
+    assert!(!now_playing(&run.pass(24)));
+    assert!(now_playing(&run.pass(1)));
+}
+
+#[test]
+fn a_song_skipped_before_30_seconds_is_never_shown() {
+    let mut run = Run::new("np-skip");
+    run.ask_shown(1);
+    run.pass(29);
+    assert!(!now_playing(&run.event("listenEnd", 1, 29)));
+    assert!(!now_playing(&run.pass(600)));
+    // The next song starts its own 30 seconds.
+    run.ask_shown(2);
+    assert!(!now_playing(&run.pass(29)));
+    assert!(now_playing(&run.pass(1)));
+}
+
+#[test]
+fn a_song_ended_at_30_seconds_is_still_shown() {
+    let mut run = Run::new("np-end");
+    run.ask_shown(1);
+    run.at += Duration::from_secs(30);
+    assert!(now_playing(&run.event("listenEnd", 1, 30)));
+}
+
+#[test]
+fn a_stall_reported_as_a_pause_is_not_heard() {
+    let mut run = Run::new("np-stall");
+    run.ask_shown(1);
+    // 31 seconds on the clock, but the song only moved 15 before Banana said it stopped: checked by the clock
+    // before the pause, it would be shown here.
+    run.at += Duration::from_secs(31);
+    assert!(!now_playing(&run.event("listenPause", 1, 15)));
+    run.event("listenResume", 1, 15);
+    assert!(!now_playing(&run.pass(14)));
+    assert!(now_playing(&run.pass(1)));
+}
+
+#[test]
+fn not_shown_when_banana_did_not_ask() {
+    let mut run = Run::new("np-off");
+    run.start(1, 200);
+    assert!(!now_playing(&run.pass(30)));
+    assert!(!now_playing(&run.pass(200)));
 }
 
 #[test]

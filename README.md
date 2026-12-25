@@ -1,7 +1,7 @@
 An optional add-on for [Banana](https://github.com/banana-music/banana) that scrobbles the Apple Music and Spotify songs you play to your Last.fm account.
 
 > [!NOTE]
-> Early work. It is not released yet. It has been tried with a real Last.fm account, and it needs the next version of Banana.
+> It needs Banana 0.2.0 or newer.
 
 ## What it does
 

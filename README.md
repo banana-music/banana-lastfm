@@ -41,7 +41,7 @@ When Last.fm answers "too many requests", the song playing now is the first thin
 
 ## For developers
 
-`addon.json` declares `["account", "listen"]`. The messages are described in Banana's `docs/addons.md`. What the add-on keeps lives in `BANANA_ADDON_DATA`: `session.json` (user name and session key), `waiting.json` (plays not sent yet) and, after a "too many requests" answer, `now-playing-paused.json` (when the song playing now may be sent again).
+`addon.json` declares `["account", "listen"]`. The messages are described in Banana's `docs/addons.md`. What the add-on keeps lives in `BANANA_ADDON_DATA`: `session.json` (user name and session key), `waiting.json` (plays not sent yet) and, after a "too many requests" answer, `now-playing-paused.json` (when the song playing now may be sent again). Disconnect leaves that last file, since Last.fm's limit belongs to the key and not to the account; Uninstall removes it with the folder.
 
 The release build takes Last.fm's API key and shared secret from `BANANA_LASTFM_API_KEY` and `BANANA_LASTFM_SECRET` at compile time. A build without them can't connect. A debug build can talk to a stand-in server on this PC instead: set `BANANA_LASTFM_TEST_URL` to `http://127.0.0.1:<port>`. Banana's sandbox can't reach a server on the same PC, so for a check inside Banana, build a debug copy with `BANANA_LASTFM_STAND_IN=1`. It then answers its own calls and writes them, and what Banana told it, to `stand-in-calls.jsonl` and `stand-in-heard.jsonl` in its data folder. A file `stand-in-offline`, `stand-in-refuse` or `stand-in-limited` there makes it answer as if Last.fm were down, had withdrawn the key, or got too many requests.
 

@@ -110,14 +110,13 @@ impl Store {
         }
     }
 
-    /// Removes the sign-in and every waiting play.
+    /// Removes the sign-in and every waiting play. A pause of the song playing now stays: Last.fm's limit is the key's,
+    /// not the account's, so connecting again does not end it. That file holds only a time.
     pub fn forget(&mut self) -> io::Result<()> {
         remove(&self.dir.join(SESSION))?;
         remove(&self.dir.join(WAITING))?;
-        remove(&self.dir.join(PAUSED))?;
         self.session = None;
         self.waiting.clear();
-        self.paused_until = 0;
         Ok(())
     }
 

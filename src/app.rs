@@ -160,20 +160,15 @@ impl App {
                         duration_ms: ms("durationMs"),
                     };
                     let started_at = message["startedAt"].as_u64().unwrap_or(now_secs);
-                    // Sent once, only when asked for, not while a call waits, and not for a day after Last.fm asked
-                    // for quiet. The plays go first.
-                    if message["nowPlaying"] == true
-                        && let Some(key) = self.key()
-                        && self.wait.is_zero()
-                        && !self.store.now_playing_paused(now_secs)
-                    {
-                        out.calls.push(Call::NowPlaying(key, song.clone()));
-                    }
-                    self.play = Some(Play::new(id, song, started_at, position, now));
+                    // Shown as playing now only once it has been heard for 30 seconds (see `announce`).
+                    let announce = message["nowPlaying"] == true;
+                    self.play = Some(Play::new(id, song, started_at, position, now, announce));
                     self.heard_at = now;
                 }
             }
             "listenPause" | "listenResume" | "listenSeek" | "listenEnd" => {
+                // What was heard up to this message: a song paused or ended right at 30 seconds is still shown.
+                self.announce(now, now_secs, &mut out);
                 if let Some(play) = self.play.as_mut().filter(|play| play.id == id) {
                     match kind {
                         "listenPause" | "listenEnd" => play.pause(position, now),
@@ -318,6 +313,23 @@ impl App {
         self.held_until = now + spread(self.wait);
     }
 
+    /// Shows the play on Last.fm as playing now, once, after it has been heard for 30 seconds: only when Banana asked
+    /// for it, not while a call waits, and not for a day after Last.fm asked for quiet. The plays go first.
+    fn announce(&mut self, now: Instant, now_secs: u64, out: &mut Out) {
+        let Some(play) = self.play.as_mut() else {
+            return;
+        };
+        if play.take_announce(now)
+            && let Some(key) = self.key()
+            && self.wait.is_zero()
+            && !self.store.now_playing_paused(now_secs)
+        {
+            let song = self.play.as_ref().map(|play| play.song.clone());
+            out.calls
+                .extend(song.map(|song| Call::NowPlaying(key, song)));
+        }
+    }
+
     fn count(&mut self, now: Instant) {
         if let Some(play) = &mut self.play
             && play.count(now)
@@ -364,6 +376,7 @@ impl App {
     pub fn tick(&mut self, now: Instant, now_secs: u64) -> Out {
         self.count(now);
         let mut out = Out::default();
+        self.announce(now, now_secs, &mut out);
         self.send(now, now_secs, &mut out);
         out
     }
@@ -371,6 +384,7 @@ impl App {
     /// When [`App::tick`] should next be called, at the latest.
     pub fn next_tick(&self, now: Instant) -> Option<Instant> {
         let due = self.play.as_ref().and_then(Play::due);
+        let announce = self.play.as_ref().and_then(Play::announce_due);
         let send =
             (!self.sending && self.key().is_some() && !self.store.waiting.is_empty()).then(|| {
                 let quiet = self.heard_at + QUIET;
@@ -384,7 +398,7 @@ impl App {
                     .max(self.held_until)
                     .max(now + Duration::from_secs(1))
             });
-        due.into_iter().chain(send).min()
+        due.into_iter().chain(announce).chain(send).min()
     }
 
     /// Banana is closing: the last chance to send before the next start.

@@ -116,7 +116,8 @@ fn a_play_reaches_last_fm_after_a_sign_in_and_waits_while_it_is_offline() {
     add_on.say(json!({"type": "account", "id": 3, "action": "status"}));
     assert_eq!(add_on.hear()["display"], "listener");
 
-    // Offline: the play is heard long enough (a made-up 31 second song) and kept.
+    // Offline: the play is heard long enough (a made-up 31 second song) and kept. It isn't shown as playing now
+    // before 30 seconds; tests/app.rs checks that part.
     down.store(true, Ordering::SeqCst);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -126,7 +127,6 @@ fn a_play_reaches_last_fm_after_a_sign_in_and_waits_while_it_is_offline() {
         json!({"type": "listenStart", "id": 1, "artist": "Made Up", "title": "First Song",
         "durationMs": 31_000, "positionMs": 0, "startedAt": now, "nowPlaying": true}),
     );
-    assert!(call().contains("method=track.updateNowPlaying"));
     thread::sleep(Duration::from_millis(16_000));
     add_on.say(json!({"type": "listenEnd", "id": 1, "positionMs": 16_000}));
     add_on.shutdown();

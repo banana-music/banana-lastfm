@@ -9,7 +9,7 @@ An optional add-on for [Banana](https://github.com/banana-music/banana) that scr
 - Scrobble songs you play for half their length or 4 minutes, whichever comes first. Songs of 30 seconds or less don't count, and neither do pauses or parts you skip.
 - Send scrobbles in groups: when 10 are waiting, after 5 minutes without music, and when Banana closes or starts again. They can reach your profile late.
 - Keep plays that could not be sent, such as while you're offline, and send them later. It keeps the newest 1,400, for at most 14 days.
-- Show on Last.fm the song playing now. This happens whenever Last.fm is on in Banana; turning Last.fm off stops it.
+- Show on Last.fm the song playing now, once you've heard 30 seconds of it. Pauses don't count toward those 30 seconds, and neither do parts you skip, so a song you skip early is never shown. This happens whenever Last.fm is on in Banana; turning Last.fm off stops it.
 
 Banana tells the add-on only about songs from Apple Music and from the Spotify add-on: the artist, title, album and length, when the song started, and when you pause, resume, skip ahead or stop.
 
@@ -29,13 +29,13 @@ Only these API methods are used, all over HTTPS to `ws.audioscrobbler.com`:
 |---|---|---|
 | `auth.getToken`, `auth.getSession` | While you connect | The add-on's API key and the sign-in token |
 | `track.scrobble` | In groups of up to 50 | Artist, title, album, length and start time of each play, with your session key |
-| `track.updateNowPlaying` | When a song starts, when Banana asks for it (it does whenever Last.fm is on) | Artist, title, album and length, with your session key |
+| `track.updateNowPlaying` | Once a song has been heard for 30 seconds, when Banana asks for it (it does whenever Last.fm is on) | Artist, title, album and length, with your session key |
 
 Last.fm sees your IP address and ordinary request details, and handles all of this under its own [privacy policy](https://www.last.fm/legal/privacy).
 
 ## Requests and limits
 
-Last.fm allows one developer's key about 50,000 requests a month across all of its users. Grouped sending keeps one listener at about 60 to 120 requests a month for 20 songs a day, plus about 600 for showing the song playing now.
+Last.fm allows one developer's key about 50,000 requests a month across all of its users. Grouped sending keeps one listener at about 60 to 120 requests a month for 20 songs a day, plus up to about 600 for showing the song playing now. Songs skipped in their first 30 seconds cost nothing.
 
 When Last.fm answers "too many requests", the song playing now is the first thing to stop: the add-on doesn't send it for 24 hours, even if Banana restarts. Plays keep counting and wait on this PC, and the add-on tries again after at least 7 minutes and up to 9 hours. A play can wait up to 14 days, the oldest Last.fm still takes, and the list holds 1,400 plays, enough for two weeks of 100 songs a day. After a failed call it waits at least 30 seconds, and up to 90 minutes after many. Each wait is spread so that many copies don't ask at once.
 

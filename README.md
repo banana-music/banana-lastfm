@@ -1,17 +1,17 @@
-An optional add-on for [Banana](https://github.com/banana-music/banana) that scrobbles the Apple Music and Spotify songs you play to your Last.fm account. Banana works fine without it.
+An optional add-on for [Banana](https://github.com/banana-music/banana) that scrobbles the Apple Music and Spotify songs you play to your Last.fm account.
 
 > [!NOTE]
 > Early work. It is not released yet. It has been tried with a real Last.fm account, and it needs the next version of Banana.
 
 ## What it does
 
-- Connect your Last.fm account from Banana's Settings, under Integrations. You sign in and allow the add-on on Last.fm's own page in your browser. Banana and the add-on never see your password.
+- Connect your Last.fm account from Banana's Settings, under Integrations. You sign in and allow the add-on on Last.fm's own page in your browser.
 - Scrobble songs you play for half their length or 4 minutes, whichever comes first. Songs of 30 seconds or less don't count, and neither do pauses or parts you skip.
 - Send scrobbles in groups: when 10 are waiting, after 5 minutes without music, and when Banana closes or starts again. They can reach your profile late.
 - Keep plays that could not be sent, such as while you're offline, and send them later. It keeps the newest 1,400, for at most 14 days.
 - Show on Last.fm the song playing now. This happens whenever Last.fm is on in Banana; turning Last.fm off stops it.
 
-Banana tells the add-on only about songs from Apple Music and from the Spotify add-on: the artist, title, album and length, when the song started, and when you pause, resume, skip ahead or stop. It never tells it about songs from your PC, SoundCloud or the demo.
+Banana tells the add-on only about songs from Apple Music and from the Spotify add-on: the artist, title, album and length, when the song started, and when you pause, resume, skip ahead or stop.
 
 ## Install
 

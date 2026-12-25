@@ -167,9 +167,8 @@ impl App {
                 }
             }
             "listenPause" | "listenResume" | "listenSeek" | "listenEnd" => {
-                // What was heard up to this message: a song paused or ended right at 30 seconds is still shown.
-                self.announce(now, now_secs, &mut out);
-                if let Some(play) = self.play.as_mut().filter(|play| play.id == id) {
+                let ours = self.play.as_ref().is_some_and(|play| play.id == id);
+                if let Some(play) = self.play.as_mut().filter(|_| ours) {
                     match kind {
                         "listenPause" | "listenEnd" => play.pause(position, now),
                         "listenResume" => play.resume(position, now),
@@ -177,9 +176,12 @@ impl App {
                     }
                     self.heard_at = now;
                     self.count(now);
-                    if kind == "listenEnd" {
-                        self.play = None;
-                    }
+                }
+                // After the message, so that a pause or end counts only as far as the song moved: a song stalled
+                // before it is not shown early, and one paused or ended right at 30 seconds is still shown.
+                self.announce(now, now_secs, &mut out);
+                if ours && kind == "listenEnd" {
+                    self.play = None;
                 }
             }
             _ => {}

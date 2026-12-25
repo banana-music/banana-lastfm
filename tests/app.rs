@@ -171,8 +171,9 @@ fn a_song_ended_at_30_seconds_is_still_shown() {
 fn a_stall_reported_as_a_pause_is_not_heard() {
     let mut run = Run::new("np-stall");
     run.ask_shown(1);
-    // 25 seconds on the clock, but the song only moved 15 before Banana said it stopped.
-    run.at += Duration::from_secs(25);
+    // 31 seconds on the clock, but the song only moved 15 before Banana said it stopped: checked by the clock
+    // before the pause, it would be shown here.
+    run.at += Duration::from_secs(31);
     assert!(!now_playing(&run.event("listenPause", 1, 15)));
     run.event("listenResume", 1, 15);
     assert!(!now_playing(&run.pass(14)));

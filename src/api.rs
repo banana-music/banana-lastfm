@@ -242,7 +242,8 @@ fn read(body: &str, expected: &str) -> Result<Value, Error> {
 }
 
 /// The stand-in's answer to one call, which it also writes down. A file `stand-in-offline` in the folder makes it
-/// answer as if Last.fm were down, and `stand-in-refuse` as if the session key were withdrawn.
+/// answer as if Last.fm were down, `stand-in-refuse` as if the session key were withdrawn, and `stand-in-limited` with
+/// "too many requests" for songs.
 #[cfg(debug_assertions)]
 fn stand_in_answer(dir: &std::path::Path, form: &[(String, String)]) -> String {
     use std::io::Write as _;
@@ -254,6 +255,8 @@ fn stand_in_answer(dir: &std::path::Path, form: &[(String, String)]) -> String {
         r#"{"error":11,"message":"offline"}"#
     } else if dir.join("stand-in-refuse").exists() && method.starts_with("track.") {
         r#"{"error":9,"message":"invalid session"}"#
+    } else if dir.join("stand-in-limited").exists() && method.starts_with("track.") {
+        r#"{"error":29,"message":"rate limit exceeded"}"#
     } else {
         match method {
             // Shaped like Last.fm's own: 32 characters, with `-` and `_` among them.

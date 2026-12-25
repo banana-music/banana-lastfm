@@ -2,7 +2,8 @@
 
 use banana_lastfm::api::{Error, Service};
 use banana_lastfm::app::{Answer, App, Call, Out, QUIET, SEND_AT};
-use banana_lastfm::store::Store;
+use banana_lastfm::play::{MAX_TEXT_CHARS, Song};
+use banana_lastfm::store::{MAX_FILE_BYTES, MAX_WAITING, Store, Waiting};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -45,18 +46,43 @@ impl Run {
         self.start + self.at
     }
 
+    /// The clock on the wall moves with the made-up one.
+    fn secs(&self) -> u64 {
+        NOW + self.at.as_secs()
+    }
+
     fn pass(&mut self, seconds: u64) -> Out {
         self.at += Duration::from_secs(seconds);
-        self.app.tick(self.now(), NOW)
+        self.app.tick(self.now(), self.secs())
     }
 
     fn says(&mut self, message: Value) -> Out {
-        self.app.message(&message, self.now(), NOW)
+        self.app.message(&message, self.now(), self.secs())
+    }
+
+    fn answer(&mut self, answer: Answer) -> Out {
+        self.app.answer(answer, self.now(), self.secs())
     }
 
     fn start(&mut self, id: u64, seconds: u32) -> Out {
         self.says(json!({"type": "listenStart", "id": id, "artist": "Made Up", "title": format!("Song {id}"),
-            "durationMs": seconds * 1000, "positionMs": 0, "startedAt": NOW, "nowPlaying": false}))
+            "durationMs": seconds * 1000, "positionMs": 0, "startedAt": self.secs(), "nowPlaying": false}))
+    }
+
+    /// A song starts, and Banana asks for it to be shown as playing now. True when that is sent.
+    fn shown(&mut self, id: u64) -> bool {
+        let out = self.says(json!({"type": "listenStart", "id": id, "artist": "Made Up",
+            "title": format!("Song {id}"), "durationMs": 200_000, "positionMs": 0, "startedAt": self.secs(),
+            "nowPlaying": true}));
+        out.calls
+            .iter()
+            .any(|call| matches!(call, Call::NowPlaying(..)))
+    }
+
+    /// Like a restart of Banana: a new add-on with what is on disk.
+    fn restart(&mut self) {
+        let service = Service::stand_in("http://127.0.0.1:1");
+        self.app = App::new(service, Store::open(&self.dir), self.now());
     }
 
     fn event(&mut self, kind: &str, id: u64, position: u32) -> Out {
@@ -217,6 +243,112 @@ fn sign_in_gives_the_page_to_open_and_disconnect_removes_everything() {
         std::fs::read_dir(&run.dir).unwrap().next().is_none(),
         "nothing left on disk"
     );
+}
+
+/// Plays one song, waits until it goes and answers for it.
+fn send_one(run: &mut Run, id: u64, answer: Result<(), Error>) {
+    run.song(id, 200);
+    let calls = (0..200)
+        .map(|_| run.pass(60).calls)
+        .find(|calls| !calls.is_empty())
+        .expect("the play is sent");
+    let [Call::Scrobble(_, sent)] = calls.as_slice() else {
+        panic!("one batch");
+    };
+    run.answer(Answer::Scrobbled(sent.clone(), answer));
+}
+
+#[test]
+fn too_many_requests_stops_now_playing_for_a_day_also_after_a_restart() {
+    let mut run = Run::new("paused");
+    assert!(run.shown(1));
+    run.answer(Answer::NowPlaying(Err(Error::RateLimited)));
+    // The plays still go, once Last.fm's wait is over.
+    send_one(&mut run, 2, Ok(()));
+    assert_eq!(run.waiting(), 0);
+    assert!(!run.shown(3));
+    run.restart();
+    assert!(!run.shown(4));
+    run.pass(20 * 60 * 60);
+    assert!(!run.shown(5));
+    run.pass(4 * 60 * 60);
+    assert!(run.shown(6));
+}
+
+#[test]
+fn too_many_requests_for_plays_stops_now_playing_too() {
+    let mut run = Run::new("paused-plays");
+    send_one(&mut run, 1, Err(Error::RateLimited));
+    assert_eq!(run.waiting(), 1);
+    // Tried again after the wait, and taken.
+    let calls = (0..600)
+        .map(|_| run.pass(60).calls)
+        .find(|calls| !calls.is_empty())
+        .expect("tried again");
+    let [Call::Scrobble(_, sent)] = calls.as_slice() else {
+        panic!("one batch");
+    };
+    run.answer(Answer::Scrobbled(sent.clone(), Ok(())));
+    assert_eq!(run.waiting(), 0);
+    assert!(!run.shown(2));
+    run.pass(24 * 60 * 60);
+    assert!(run.shown(3));
+}
+
+#[test]
+fn two_weeks_of_plays_fit_on_disk_and_long_names_are_cut() {
+    let mut run = Run::new("full");
+    let long = "x".repeat(1_000);
+    run.says(
+        json!({"type": "listenStart", "id": 1, "artist": long, "title": long, "album": long,
+        "durationMs": 200_000, "positionMs": 0, "startedAt": NOW, "nowPlaying": false}),
+    );
+    run.pass(100);
+    let kept = &run.app.store.waiting[0].song;
+    assert_eq!(kept.artist.chars().count(), MAX_TEXT_CHARS);
+    assert_eq!(kept.title.chars().count(), MAX_TEXT_CHARS);
+    assert_eq!(kept.album.as_ref().unwrap().chars().count(), MAX_TEXT_CHARS);
+
+    // The largest list there can be: every character takes six bytes on disk.
+    let widest = "\u{1}".repeat(MAX_TEXT_CHARS);
+    let plays: Vec<Waiting> = (0..MAX_WAITING as u64)
+        .map(|at| Waiting {
+            song: Song {
+                artist: widest.clone(),
+                title: widest.clone(),
+                album: Some(widest.clone()),
+                duration_ms: Some(u32::MAX),
+            },
+            at: u64::MAX - at,
+        })
+        .collect();
+    let bytes = serde_json::to_vec(&plays).unwrap();
+    assert!(
+        bytes.len() as u64 <= MAX_FILE_BYTES,
+        "{} bytes",
+        bytes.len()
+    );
+    std::fs::write(run.dir.join("waiting.json"), bytes).unwrap();
+    assert_eq!(Store::open(&run.dir).waiting, plays);
+
+    // A longer list from before keeps the newest plays.
+    let many: Vec<Waiting> = (0..MAX_WAITING as u64 + 5)
+        .map(|at| Waiting {
+            song: Song {
+                artist: "Made Up".into(),
+                title: format!("Song {at}"),
+                album: None,
+                duration_ms: None,
+            },
+            at: NOW + at,
+        })
+        .collect();
+    std::fs::write(
+        run.dir.join("waiting.json"),
+        serde_json::to_vec(&many).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(Store::open(&run.dir).waiting, many[5..]);
 }
 
 #[test]

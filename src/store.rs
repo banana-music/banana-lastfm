@@ -6,15 +6,20 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The most plays kept. The oldest goes first.
-pub const MAX_WAITING: usize = 200;
+/// The most plays kept: 14 days of 100 songs a day. The oldest goes first.
+pub const MAX_WAITING: usize = 1_400;
 /// The most Last.fm takes in one request.
 pub const MAX_BATCH: usize = 50;
 /// Last.fm ignores plays much older than this.
 const MAX_AGE_SECS: u64 = 14 * 24 * 60 * 60;
-const MAX_FILE_BYTES: u64 = 512 * 1024;
+/// A larger file is not read. [`MAX_WAITING`] plays with texts of [`crate::play::MAX_TEXT_CHARS`] fit, even when
+/// every character is written as `\u0000`.
+pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+/// How long the song playing now is not shown after Last.fm said "too many requests".
+pub const NOW_PLAYING_PAUSE_SECS: u64 = 24 * 60 * 60;
 const SESSION: &str = "session.json";
 const WAITING: &str = "waiting.json";
+const PAUSED: &str = "now-playing-paused.json";
 
 /// The sign-in. `key` is Last.fm's session key, a secret. It is gone, and the name stays, once Last.fm refused it.
 #[derive(Clone, Serialize, Deserialize)]
@@ -54,15 +59,32 @@ pub struct Store {
     dir: PathBuf,
     pub session: Option<Session>,
     pub waiting: Vec<Waiting>,
+    /// No song playing now is sent before this, in seconds since 1970.
+    paused_until: u64,
 }
 
 impl Store {
     pub fn open(dir: &Path) -> Self {
+        let mut waiting: Vec<Waiting> = load(&dir.join(WAITING)).unwrap_or_default();
+        let over = waiting.len().saturating_sub(MAX_WAITING);
+        waiting.drain(..over);
         Self {
             dir: dir.to_owned(),
             session: load(&dir.join(SESSION)),
-            waiting: load(&dir.join(WAITING)).unwrap_or_default(),
+            waiting,
+            paused_until: load(&dir.join(PAUSED)).unwrap_or_default(),
         }
+    }
+
+    /// Last.fm said "too many requests": the song playing now is not sent for a day, also after a restart.
+    pub fn pause_now_playing(&mut self, now: u64) {
+        self.paused_until = now + NOW_PLAYING_PAUSE_SECS;
+        let _ = save(&self.dir.join(PAUSED), &self.paused_until);
+    }
+
+    /// A pause that ends more than a day ahead is from a clock that was set back, and is over.
+    pub fn now_playing_paused(&self, now: u64) -> bool {
+        self.paused_until > now && self.paused_until - now <= NOW_PLAYING_PAUSE_SECS
     }
 
     /// Keeps a new sign-in. Plays that wait for another account are dropped.
@@ -92,8 +114,10 @@ impl Store {
     pub fn forget(&mut self) -> io::Result<()> {
         remove(&self.dir.join(SESSION))?;
         remove(&self.dir.join(WAITING))?;
+        remove(&self.dir.join(PAUSED))?;
         self.session = None;
         self.waiting.clear();
+        self.paused_until = 0;
         Ok(())
     }
 

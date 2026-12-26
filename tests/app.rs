@@ -452,3 +452,28 @@ fn a_counted_play_is_on_disk_at_once() {
     run.pass(100);
     assert_eq!(Store::open(&run.dir).waiting.len(), 1);
 }
+
+/// The session key is the listener's sign-in to Last.fm, so its file is closed to others whatever the folder allows.
+#[cfg(unix)]
+#[test]
+fn only_the_listener_can_read_what_is_kept() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut run = Run::new("private");
+    let private = |run: &Run, name: &str| {
+        let about = std::fs::metadata(run.dir.join(name)).unwrap();
+        assert_eq!(about.permissions().mode() & 0o777, 0o600, "{name}");
+    };
+    private(&run, "session.json");
+    run.song(1, 200);
+    private(&run, "waiting.json");
+    run.app.store.pause_now_playing(NOW);
+    private(&run, "now-playing-paused.json");
+
+    // Also when a crash left a file that others can read, and when Last.fm took the key back.
+    let left = run.dir.join("session.tmp");
+    std::fs::write(&left, "").unwrap();
+    std::fs::set_permissions(&left, std::fs::Permissions::from_mode(0o644)).unwrap();
+    run.app.store.refused();
+    private(&run, "session.json");
+    assert!(!left.exists());
+}

@@ -3,7 +3,7 @@
 use crate::play::Song;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 /// The most plays kept: 14 days of 100 songs a day. The oldest goes first.
@@ -44,8 +44,29 @@ fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, serde_json::to_vec(value)?)?;
+    let bytes = serde_json::to_vec(value)?;
+    create(&temporary)?.write_all(&bytes)?;
     fs::rename(&temporary, path)
+}
+
+/// A new, empty file that only the listener can open. macOS keeps other accounts out of the Library folder already, and
+/// this way the file doesn't depend on that.
+#[cfg(unix)]
+fn create(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    // The mode counts only for a file that is made here, so one that a crash left behind goes first.
+    remove(path)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+
+/// On Windows the folder is in the listener's profile, which is closed to other accounts.
+#[cfg(not(unix))]
+fn create(path: &Path) -> io::Result<fs::File> {
+    fs::File::create(path)
 }
 
 fn remove(path: &Path) -> io::Result<()> {

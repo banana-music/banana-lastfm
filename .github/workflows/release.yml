@@ -30,9 +30,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > target/metadata.json
+          cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > target/windows.json
           if ($LASTEXITCODE) { throw 'cargo metadata failed' }
-          node tools/third-party-licenses.mjs target/metadata.json THIRD-PARTY-LICENSES.txt --check
+          cargo metadata --format-version 1 --locked --filter-platform aarch64-apple-darwin > target/macos.json
+          if ($LASTEXITCODE) { throw 'cargo metadata failed' }
+          node tools/third-party-licenses.mjs target/windows.json target/macos.json THIRD-PARTY-LICENSES.txt --check
           if ($LASTEXITCODE) { throw 'THIRD-PARTY-LICENSES.txt is out of date' }
       # Last.fm's key and secret go into the program, as for any desktop app that uses its API. Only this step gets them.
       - name: Build release executable
@@ -97,4 +99,4 @@ jobs:
           if (-not (Test-Path dist/banana-addon.json.sig)) { throw 'banana-addon.json.sig was not written' }
           if ((Get-Item dist/banana-addon.json.sig).Length -ne 64) { throw 'banana-addon.json.sig must be 64 raw bytes' }
           # The licence texts ride along for people who download by hand. Banana reads only the files the index names.
-          gh release create "${{ github.ref_name }}" --draft dist/bin/banana-lastfm.exe dist/addon.json dist/banana-addon.json dist/banana-addon.json.sig THIRD-PARTY-LICENSES.txt --title "Banana Last.fm add-on ${{ github.ref_name }}" --notes "Last.fm add-on for Banana. It scrobbles the Apple Music and Spotify songs you play to your Last.fm account. See the README for details. THIRD-PARTY-LICENSES.txt lists the licences of the code built into banana-lastfm.exe."
+          gh release create "${{ github.ref_name }}" --draft dist/bin/banana-lastfm.exe dist/addon.json dist/banana-addon.json dist/banana-addon.json.sig THIRD-PARTY-LICENSES.txt --title "Banana Last.fm add-on ${{ github.ref_name }}" --notes "Last.fm add-on for Banana. It scrobbles the Apple Music and Spotify songs you play to your Last.fm account. See the README for details. THIRD-PARTY-LICENSES.txt lists the licences of the code built into the programs."

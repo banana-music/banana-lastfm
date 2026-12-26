@@ -31,6 +31,10 @@ function stage(dir, manifestOverrides = {}, exeBytes = Buffer.from([0x4d, 0x5a, 
   fs.writeFileSync(path.join(dir, 'bin', 'banana-lastfm.exe'), exeBytes);
 }
 
+function workflow(name) {
+  return fs.readFileSync(path.join(ROOT, '.github', 'workflows', name), 'utf8').replaceAll('\r\n', '\n');
+}
+
 function runNode(script, args, extraEnv = {}) {
   const env = {...process.env};
   delete env.GITHUB_REF_NAME;
@@ -248,5 +252,21 @@ test('--macos refuses a missing or oversize program, another tag and a manifest 
     refused(/provider\.executable must be bin\/banana-lastfm\.exe/);
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
+test('the licence list covers both programs', () => {
+  const list = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-LICENSES.txt'), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(list.split('\n')[0], /for Windows and macOS$/);
+  // One that only the macOS program has.
+  assert.match(list, /^libc \d/m);
+  for (const name of ['ci.yml', 'release.yml']) {
+    for (const step of [
+      '--filter-platform x86_64-pc-windows-msvc > target/windows.json\n',
+      '--filter-platform aarch64-apple-darwin > target/macos.json\n',
+      'licenses.mjs target/windows.json target/macos.json THIRD-PARTY-LICENSES.txt --check\n',
+    ]) {
+      assert.ok(workflow(name).includes(step), `${name} checks the licences of both programs: ${step}`);
+    }
   }
 });

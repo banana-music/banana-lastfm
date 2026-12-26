@@ -47,13 +47,19 @@ The release build takes Last.fm's API key and shared secret from `BANANA_LASTFM_
 
 ## Build and test
 
-Building needs Rust with the MSVC toolchain on Windows x64 (`rust-toolchain.toml` pins 1.97.1). All tests run offline, against a stand-in server where they need one.
+Building needs Rust (`rust-toolchain.toml` pins 1.97.1), with the MSVC toolchain on Windows x64 or Apple's command line tools on a Mac with Apple silicon. The release tools need Node.js 22. All tests run offline, against a stand-in server where they need one.
 
 ```
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 node --test tools/release-tools.test.mjs
+```
+
+On a Mac, this builds the program for macOS as a release does. The script checks that it starts and needs nothing that macOS doesn't have:
+
+```
+bash scripts/build-macos.sh
 ```
 
 ## Releases

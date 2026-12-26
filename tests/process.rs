@@ -150,3 +150,30 @@ fn a_play_reaches_last_fm_after_a_sign_in_and_waits_while_it_is_offline() {
     assert!(!data.join("session.json").exists());
     let _ = std::fs::remove_dir_all(&data);
 }
+
+/// A library from anywhere but macOS, such as Homebrew, is missing on most Macs, and a program that needs it does not
+/// start there.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_program_needs_only_the_libraries_of_macos() {
+    let listed = Command::new("/usr/bin/otool")
+        .arg("-L")
+        .arg(env!("CARGO_BIN_EXE_banana-lastfm"))
+        .output()
+        .expect("otool, from Apple's command line tools");
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    // The first line names the program itself.
+    let libraries: Vec<&str> = listed.lines().skip(1).map(str::trim).collect();
+    assert!(
+        libraries
+            .iter()
+            .any(|library| library.starts_with("/usr/lib/libSystem.")),
+        "the names can be found"
+    );
+    for library in libraries {
+        assert!(
+            library.starts_with("/usr/lib/") || library.starts_with("/System/Library/"),
+            "{library}"
+        );
+    }
+}

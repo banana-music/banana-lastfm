@@ -331,6 +331,36 @@ fn sign_in_gives_the_page_to_open_and_disconnect_removes_everything() {
     );
 }
 
+/// The names of the files in the add-on's folder.
+fn kept(run: &Run) -> Vec<std::ffi::OsString> {
+    std::fs::read_dir(&run.dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect()
+}
+
+#[test]
+fn a_crash_in_the_first_sign_in_leaves_nothing_after_the_next_start() {
+    let mut run = Run::new("crash-signin");
+    // The file was written and never put in its place.
+    std::fs::rename(run.dir.join("session.json"), run.dir.join("session.tmp")).unwrap();
+    run.restart();
+    let out = run.says(json!({"type": "account", "id": 1, "action": "status"}));
+    assert_eq!(out.frames[0]["signedIn"], false);
+    assert!(kept(&run).is_empty(), "{:?}", kept(&run));
+}
+
+#[test]
+fn disconnect_also_removes_files_that_never_got_their_name() {
+    let mut run = Run::new("unfinished");
+    run.song(1, 200);
+    for name in ["session.tmp", "waiting.tmp"] {
+        std::fs::write(run.dir.join(name), "{}").unwrap();
+    }
+    run.says(json!({"type": "account", "id": 1, "action": "signOut"}));
+    assert!(kept(&run).is_empty(), "{:?}", kept(&run));
+}
+
 /// Plays one song, waits until it goes and answers for it.
 fn send_one(run: &mut Run, id: u64, answer: Result<(), Error>) {
     run.song(id, 200);

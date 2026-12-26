@@ -76,6 +76,14 @@ fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Deletes what a [`save`] left that never put its file in its place. `session.tmp` can hold the key.
+fn remove_unfinished(dir: &Path) -> io::Result<()> {
+    for name in [SESSION, WAITING] {
+        remove(&dir.join(name).with_extension("tmp"))?;
+    }
+    Ok(())
+}
+
 pub struct Store {
     dir: PathBuf,
     pub session: Option<Session>,
@@ -86,6 +94,8 @@ pub struct Store {
 
 impl Store {
     pub fn open(dir: &Path) -> Self {
+        // After a crash in the first sign-in there is no Disconnect to press.
+        let _ = remove_unfinished(dir);
         let mut waiting: Vec<Waiting> = load(&dir.join(WAITING)).unwrap_or_default();
         let over = waiting.len().saturating_sub(MAX_WAITING);
         waiting.drain(..over);
@@ -136,6 +146,7 @@ impl Store {
     pub fn forget(&mut self) -> io::Result<()> {
         remove(&self.dir.join(SESSION))?;
         remove(&self.dir.join(WAITING))?;
+        remove_unfinished(&self.dir)?;
         self.session = None;
         self.waiting.clear();
         Ok(())

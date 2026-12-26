@@ -274,6 +274,8 @@ test('the licence list covers both programs', () => {
 test('a release has both systems or nothing, each with a signed list', () => {
   const signing = workflow('release.yml').split('\n  release:\n')[1];
   assert.match(signing, /^ {4}needs: \[build, build-macos\]$/m);
+  // With one of these, the release could go on after a build that failed.
+  assert.doesNotMatch(workflow('release.yml'), /^ {4,}(if|continue-on-error):/m);
   for (const list of ['banana-addon.json', 'banana-addon-macos.json']) {
     const sign = `\n        run: node tools/sign-index.mjs dist/${list} dist/${list}.sig --require-public-key\n`;
     assert.ok(signing.includes(sign), `${list} is signed and checked`);

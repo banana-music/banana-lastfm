@@ -270,3 +270,49 @@ test('the licence list covers both programs', () => {
     }
   }
 });
+
+test('a release has both systems or nothing, each with a signed list', () => {
+  const signing = workflow('release.yml').split('\n  release:\n')[1];
+  assert.match(signing, /^ {4}needs: \[build, build-macos\]$/m);
+  for (const list of ['banana-addon.json', 'banana-addon-macos.json']) {
+    const sign = `\n        run: node tools/sign-index.mjs dist/${list} dist/${list}.sig --require-public-key\n`;
+    assert.ok(signing.includes(sign), `${list} is signed and checked`);
+  }
+  const upload = signing.split('\n').map(line => line.trim()).find(line => line.startsWith('gh release create '));
+  // The notes after the title name a file too.
+  const assets = upload.split(' --title ')[0].split(' ');
+  for (const asset of [
+    'dist/bin/banana-lastfm.exe',
+    'dist/addon.json',
+    'dist/banana-addon.json',
+    'dist/banana-addon.json.sig',
+    'dist/bin/banana-lastfm-macos',
+    'dist/addon-macos.json',
+    'dist/banana-addon-macos.json',
+    'dist/banana-addon-macos.json.sig',
+    'THIRD-PARTY-LICENSES.txt',
+  ]) {
+    assert.ok(assets.includes(asset), `the release has ${asset}`);
+  }
+});
+
+test('only the steps that build a program get the key and secret of Last.fm, and they fail without them', () => {
+  assert.ok(!workflow('ci.yml').includes('secrets.'), 'CI builds without them');
+  const steps = workflow('release.yml').split(/\n(?= {6}- )/).filter(step => step.includes('LASTFM_'));
+  const names = steps.map(step => step.trim().split('\n')[0]);
+  assert.deepEqual(names, ['- name: Build release executable', '- name: Build the program for macOS and check it']);
+  for (const step of steps) {
+    assert.match(step, /^ {10}BANANA_LASTFM_API_KEY: \$\{\{ secrets\.LASTFM_API_KEY \}\}$/m);
+    assert.match(step, /^ {10}BANANA_LASTFM_SECRET: \$\{\{ secrets\.LASTFM_SHARED_SECRET \}\}$/m);
+    assert.match(step, /'LASTFM_API_KEY and LASTFM_SHARED_SECRET must be set'/);
+  }
+  // The one for macOS can also run here. It ends before it builds, and without a PATH it could not build anything either.
+  if (process.platform === 'win32') return;
+  const script = steps[1].split('\n        run: |\n')[1].replace(/^ {10}/gm, '');
+  const [key, secret] = [{BANANA_LASTFM_API_KEY: 'a'}, {BANANA_LASTFM_SECRET: 'b'}];
+  for (const env of [{}, key, secret, {...key, BANANA_LASTFM_SECRET: ''}, {...secret, BANANA_LASTFM_API_KEY: ''}]) {
+    const run = spawnSync('/bin/bash', ['-e', '-c', script], {cwd: ROOT, env: {...env, PATH: ''}, encoding: 'utf8'});
+    assert.equal(run.stderr, 'LASTFM_API_KEY and LASTFM_SHARED_SECRET must be set\n');
+    assert.equal(run.status, 1);
+  }
+});

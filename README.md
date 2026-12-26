@@ -15,6 +15,8 @@ Banana tells the add-on only about songs from Apple Music and from the Spotify a
 
 ## Install
 
+This works in Banana on Windows x64. A release that has the file `banana-lastfm-macos` also holds the add-on for Macs with Apple silicon, from macOS 15 on. Banana can't install add-ons on a Mac yet.
+
 1. In Banana, open Settings, then Integrations.
 2. Find Last.fm and press Install.
 3. Press Connect and allow the add-on on Last.fm's page.
@@ -64,14 +66,24 @@ bash scripts/build-macos.sh
 
 ## Releases
 
-Pushing a tag matching `v<version>` (for example `v0.1.0`) runs `.github/workflows/release.yml` as two jobs on `windows-latest`. Every GitHub Action is pinned to a full commit SHA, and the compiler is pinned in `rust-toolchain.toml`.
+Pushing a tag matching `v<version>` (for example `v0.1.0`) runs `.github/workflows/release.yml` as three jobs. Every GitHub Action is pinned to a full commit SHA, and the compiler is pinned in `rust-toolchain.toml`.
 
-1. The `build` job runs with read-only permissions. It runs `cargo test --locked`, checks the licence list, builds `banana-lastfm.exe` in release mode and uploads only the executable. Only the build step gets the repository secrets `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET`, and it fails without them.
-2. The `release` job runs in the protected `release-sign` environment. It stages `bin/banana-lastfm.exe` and `addon.json`, writes `banana-addon.json`, signs those exact bytes with Ed25519 into `banana-addon.json.sig`, checks the signature against `BANANA_ADDON_PUBLIC_KEY` and uploads the four files plus `THIRD-PARTY-LICENSES.txt` as a draft release, to be published by hand.
+1. The `build` job runs on `windows-latest` with read-only permissions. It runs `cargo test --locked`, checks the licence list, builds `banana-lastfm.exe` in release mode and uploads only the executable. Only the build step gets the repository secrets `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET`, and it fails without them.
+2. The `build-macos` job runs the same tests on `macos-15`, also with read-only permissions. `scripts/build-macos.sh` builds and checks `banana-lastfm-macos`. Its build step gets the same two secrets and fails without them too.
+3. The `release` job runs on `windows-latest` in the protected `release-sign` environment, and only when both builds passed. It stages the programs and `addon.json`, writes a file list for each system, signs the exact bytes of each list with Ed25519 into its `.sig`, checks the signatures against `BANANA_ADDON_PUBLIC_KEY` and uploads those eight files plus `THIRD-PARTY-LICENSES.txt` as a draft release, to be published by hand.
+
+| | Windows | macOS |
+|---|---|---|
+| File list | `banana-addon.json` | `banana-addon-macos.json` |
+| Signature | `banana-addon.json.sig` | `banana-addon-macos.json.sig` |
+| Manifest, installed as `addon.json` | `addon.json` | `addon-macos.json` |
+| Program | `banana-lastfm.exe`, installed as `bin/banana-lastfm.exe` | `banana-lastfm-macos`, installed as `bin/banana-lastfm` |
+
+`addon-macos.json` is made from `addon.json` during the release. Only the path of the program differs, so `addon.json` is the one manifest to edit.
 
 `BANANA_ADDON_SIGNING_KEY` holds the 32-byte Ed25519 seed as 64 hex characters or base64. `BANANA_ADDON_PUBLIC_KEY` holds the matching public key in the same format.
 
-For a local dry run, run `powershell -File scripts/make-release.ps1`. Output lands in `dist/` and nothing is uploaded.
+For a local dry run of the Windows files, run `powershell -File scripts/make-release.ps1`. Output lands in `dist/` and nothing is uploaded.
 
 ## Licences
 

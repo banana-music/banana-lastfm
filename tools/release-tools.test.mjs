@@ -313,7 +313,8 @@ test('only the steps that build a program get the key and secret of Last.fm, and
   const script = steps[1].split('\n        run: |\n')[1].replace(/^ {10}/gm, '');
   const [key, secret] = [{BANANA_LASTFM_API_KEY: 'a'}, {BANANA_LASTFM_SECRET: 'b'}];
   for (const env of [{}, key, secret, {...key, BANANA_LASTFM_SECRET: ''}, {...secret, BANANA_LASTFM_API_KEY: ''}]) {
-    const run = spawnSync('/bin/bash', ['-e', '-c', script], {cwd: ROOT, env: {...env, PATH: ''}, encoding: 'utf8'});
+    // macOS Bash can read .bashrc when stdin is a socket. Keep its output out of this test.
+    const run = spawnSync('/bin/bash', ['--norc', '-e', '-c', script], {cwd: ROOT, env: {...env, PATH: ''}, encoding: 'utf8'});
     assert.equal(run.stderr, 'LASTFM_API_KEY and LASTFM_SHARED_SECRET must be set\n');
     assert.equal(run.status, 1);
   }

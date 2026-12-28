@@ -1,6 +1,8 @@
-// Collects the licence texts of everything built into banana-lastfm.exe into THIRD-PARTY-LICENSES.txt.
-//   cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > <json>
-//   node tools/third-party-licenses.mjs <json> THIRD-PARTY-LICENSES.txt
+// Collects the licence texts of everything built into the programs for Windows and macOS into THIRD-PARTY-LICENSES.txt.
+//   cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > <windows json>
+//   cargo metadata --format-version 1 --locked --filter-platform aarch64-apple-darwin > <macos json>
+//   node tools/third-party-licenses.mjs <windows json> <macos json> THIRD-PARTY-LICENSES.txt
+// One metadata file for both would also list what a part of one system needs on the other, which neither program has.
 // With --check after the output name, it fails when the file is out of date instead of writing it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,7 +29,7 @@ export function linkedCrates(metadata, start) {
     seen.add(id);
     for (const dep of nodes.get(id).deps) if (dep.dep_kinds.some((k) => k.kind === null)) queue.push(dep.pkg);
   }
-  return [...seen].map((id) => packages.get(id)).filter((p) => p.source || changed(p)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return [...seen].map((id) => packages.get(id)).filter((p) => p.source || changed(p));
 }
 
 function textsIn(folder) {
@@ -43,9 +45,13 @@ function textsIn(folder) {
 
 const offers = (license, id) => (license || '').replaceAll('/', ' OR ').split(/\s+OR\s+|[()]/).map((s) => s.trim()).includes(id);
 
-export function collect(metadata) {
+const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The parts of every program in `metadatas`, one metadata for each, by name and version. */
+export function collect(metadatas) {
+  const crates = new Map(metadatas.flatMap((metadata) => linkedCrates(metadata, 'banana-lastfm')).map((p) => [p.id, p]));
   const parts = [];
-  for (const crate of linkedCrates(metadata, 'banana-lastfm')) {
+  for (const crate of [...crates.values()].sort((a, b) => before(a.name, b.name) || before(a.version, b.version))) {
     const folder = path.dirname(crate.manifest_path);
     let files = textsIn(folder);
     // A crate from a git repository can keep its text at the top of the checkout.
@@ -75,21 +81,23 @@ export function render(parts) {
     return `${part.name}\n  Licence: ${part.license}\n  Source: ${part.source}\n  Text: ${[...new Set(numbers)].join(', ')}\n`;
   });
   return [
-    'Third-party software in banana-lastfm.exe\n',
-    'The Last.fm add-on is built from these parts, unmodified unless marked as changed. The numbers point to the texts below. The Rust standard library is included under Apache-2.0.\n',
+    'Third-party software in the Last.fm add-on for Windows and macOS\n',
+    'The Last.fm add-on is built from these parts, unmodified unless marked as changed. Some are only in the program for one of the two systems. The numbers point to the texts below. The Rust standard library is included under Apache-2.0.\n',
     ...entries,
     ...[...texts].map(([text, n]) => `${'='.repeat(80)}\nText ${n}\n${'='.repeat(80)}\n\n${text}\n`),
   ].join('\n');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [input, output, mode] = process.argv.slice(2);
-  const parts = collect(JSON.parse(fs.readFileSync(input, 'utf8').replace(/^\uFEFF/, '')));
+  const args = process.argv.slice(2);
+  const files = args.filter((arg) => arg !== '--check');
+  const output = files.pop();
+  const parts = collect(files.map((input) => JSON.parse(fs.readFileSync(input, 'utf8').replace(/^\uFEFF/, ''))));
   const text = render(parts);
-  if (mode === '--check') {
+  if (args.includes('--check')) {
     const current = fs.existsSync(output) ? fs.readFileSync(output, 'utf8').replace(/\r\n?/g, '\n') : '';
     if (current !== text) {
-      console.error(`${output} does not match Cargo.lock. Run: node tools/third-party-licenses.mjs <metadata.json> ${output}`);
+      console.error(`${output} does not match Cargo.lock. Run: node tools/third-party-licenses.mjs <windows json> <macos json> ${output}`);
       process.exit(1);
     }
     console.log(`licences: ${parts.length} parts, ${output} is current`);

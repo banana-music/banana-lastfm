@@ -3,7 +3,7 @@
 use crate::play::Song;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 /// The most plays kept: 14 days of 100 songs a day. The oldest goes first.
@@ -44,8 +44,29 @@ fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, serde_json::to_vec(value)?)?;
+    let bytes = serde_json::to_vec(value)?;
+    create(&temporary)?.write_all(&bytes)?;
     fs::rename(&temporary, path)
+}
+
+/// A new, empty file that only the listener can open. macOS keeps other accounts out of the Library folder already, and
+/// this way the file doesn't depend on that.
+#[cfg(unix)]
+fn create(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    // The mode counts only for a file that is made here, so one that a crash left behind goes first.
+    remove(path)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+
+/// On Windows the folder is in the listener's profile, which is closed to other accounts.
+#[cfg(not(unix))]
+fn create(path: &Path) -> io::Result<fs::File> {
+    fs::File::create(path)
 }
 
 fn remove(path: &Path) -> io::Result<()> {
@@ -53,6 +74,14 @@ fn remove(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+/// Deletes what a [`save`] left that never put its file in its place. `session.tmp` can hold the key.
+fn remove_unfinished(dir: &Path) -> io::Result<()> {
+    for name in [SESSION, WAITING] {
+        remove(&dir.join(name).with_extension("tmp"))?;
+    }
+    Ok(())
 }
 
 pub struct Store {
@@ -65,6 +94,8 @@ pub struct Store {
 
 impl Store {
     pub fn open(dir: &Path) -> Self {
+        // After a crash in the first sign-in there is no Disconnect to press.
+        let _ = remove_unfinished(dir);
         let mut waiting: Vec<Waiting> = load(&dir.join(WAITING)).unwrap_or_default();
         let over = waiting.len().saturating_sub(MAX_WAITING);
         waiting.drain(..over);
@@ -115,6 +146,7 @@ impl Store {
     pub fn forget(&mut self) -> io::Result<()> {
         remove(&self.dir.join(SESSION))?;
         remove(&self.dir.join(WAITING))?;
+        remove_unfinished(&self.dir)?;
         self.session = None;
         self.waiting.clear();
         Ok(())

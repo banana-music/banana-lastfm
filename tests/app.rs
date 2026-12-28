@@ -331,6 +331,36 @@ fn sign_in_gives_the_page_to_open_and_disconnect_removes_everything() {
     );
 }
 
+/// The names of the files in the add-on's folder.
+fn kept(run: &Run) -> Vec<std::ffi::OsString> {
+    std::fs::read_dir(&run.dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect()
+}
+
+#[test]
+fn a_crash_in_the_first_sign_in_leaves_nothing_after_the_next_start() {
+    let mut run = Run::new("crash-signin");
+    // The file was written and never put in its place.
+    std::fs::rename(run.dir.join("session.json"), run.dir.join("session.tmp")).unwrap();
+    run.restart();
+    let out = run.says(json!({"type": "account", "id": 1, "action": "status"}));
+    assert_eq!(out.frames[0]["signedIn"], false);
+    assert!(kept(&run).is_empty(), "{:?}", kept(&run));
+}
+
+#[test]
+fn disconnect_also_removes_files_that_never_got_their_name() {
+    let mut run = Run::new("unfinished");
+    run.song(1, 200);
+    for name in ["session.tmp", "waiting.tmp"] {
+        std::fs::write(run.dir.join(name), "{}").unwrap();
+    }
+    run.says(json!({"type": "account", "id": 1, "action": "signOut"}));
+    assert!(kept(&run).is_empty(), "{:?}", kept(&run));
+}
+
 /// Plays one song, waits until it goes and answers for it.
 fn send_one(run: &mut Run, id: u64, answer: Result<(), Error>) {
     run.song(id, 200);
@@ -451,4 +481,29 @@ fn a_counted_play_is_on_disk_at_once() {
     run.start(1, 200);
     run.pass(100);
     assert_eq!(Store::open(&run.dir).waiting.len(), 1);
+}
+
+/// The session key is the listener's sign-in to Last.fm, so its file is closed to others whatever the folder allows.
+#[cfg(unix)]
+#[test]
+fn only_the_listener_can_read_what_is_kept() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut run = Run::new("private");
+    let private = |run: &Run, name: &str| {
+        let about = std::fs::metadata(run.dir.join(name)).unwrap();
+        assert_eq!(about.permissions().mode() & 0o777, 0o600, "{name}");
+    };
+    private(&run, "session.json");
+    run.song(1, 200);
+    private(&run, "waiting.json");
+    run.app.store.pause_now_playing(NOW);
+    private(&run, "now-playing-paused.json");
+
+    // Also when a crash left a file that others can read, and when Last.fm took the key back.
+    let left = run.dir.join("session.tmp");
+    std::fs::write(&left, "").unwrap();
+    std::fs::set_permissions(&left, std::fs::Permissions::from_mode(0o644)).unwrap();
+    run.app.store.refused();
+    private(&run, "session.json");
+    assert!(!left.exists());
 }

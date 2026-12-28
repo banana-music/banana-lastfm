@@ -1,6 +1,6 @@
-Third-party software in banana-lastfm.exe
+Third-party software in the Last.fm add-on for Windows and macOS
 
-The Last.fm add-on is built from these parts, unmodified unless marked as changed. The numbers point to the texts below. The Rust standard library is included under Apache-2.0.
+The Last.fm add-on is built from these parts, unmodified unless marked as changed. Some are only in the program for one of the two systems. The numbers point to the texts below. The Rust standard library is included under Apache-2.0.
 
 aws-lc-rs 1.20.0
   Licence: ISC AND (Apache-2.0 OR ISC)
@@ -67,20 +67,25 @@ itoa 1.0.19
   Source: https://crates.io/crates/itoa/1.0.19
   Text: 17, 18
 
+libc 0.2.192
+  Licence: MIT OR Apache-2.0
+  Source: https://crates.io/crates/libc/0.2.192
+  Text: 17, 19
+
 log 0.4.35
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/log/0.4.35
-  Text: 3, 19
+  Text: 3, 20
 
 md-5 0.10.6
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/md-5/0.10.6
-  Text: 5, 20
+  Text: 5, 21
 
 memchr 2.8.4
   Licence: Unlicense OR MIT
   Source: https://crates.io/crates/memchr/2.8.4
-  Text: 21, 22, 23
+  Text: 22, 23, 24
 
 once_cell 1.21.4
   Licence: MIT OR Apache-2.0
@@ -90,7 +95,7 @@ once_cell 1.21.4
 percent-encoding 2.3.2
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/percent-encoding/2.3.2
-  Text: 3, 24
+  Text: 3, 25
 
 proc-macro2 1.0.107
   Licence: MIT OR Apache-2.0
@@ -105,22 +110,22 @@ quote 1.0.47
 ring 0.17.14
   Licence: Apache-2.0 AND ISC
   Source: https://crates.io/crates/ring/0.17.14
-  Text: 25, 26, 27
+  Text: 26, 27, 28
 
 rustls 0.23.49
   Licence: Apache-2.0 OR ISC OR MIT
   Source: https://crates.io/crates/rustls/0.23.49
-  Text: 3, 28, 29
+  Text: 3, 29, 30
 
 rustls-pki-types 1.16.0
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/rustls-pki-types/1.16.0
-  Text: 30, 31
+  Text: 31, 32
 
 rustls-webpki 0.103.17
   Licence: ISC
   Source: https://crates.io/crates/rustls-webpki/0.103.17
-  Text: 32
+  Text: 33
 
 serde 1.0.230
   Licence: MIT OR Apache-2.0
@@ -145,7 +150,7 @@ serde_json 1.0.157
 subtle 2.6.1
   Licence: BSD-3-Clause
   Source: https://crates.io/crates/subtle/2.6.1
-  Text: 33
+  Text: 34
 
 syn 3.0.10
   Licence: MIT OR Apache-2.0
@@ -155,27 +160,27 @@ syn 3.0.10
 typenum 1.20.1
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/typenum/1.20.1
-  Text: 34, 35, 36
+  Text: 35, 36, 37
 
 unicode-ident 1.0.27
   Licence: (MIT OR Apache-2.0) AND Unicode-3.0
   Source: https://crates.io/crates/unicode-ident/1.0.27
-  Text: 17, 18, 37
+  Text: 17, 18, 38
 
 untrusted 0.9.0
   Licence: ISC
   Source: https://crates.io/crates/untrusted/0.9.0
-  Text: 38
+  Text: 39
 
 ureq 3.6.0
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/ureq/3.6.0
-  Text: 39, 40
+  Text: 40, 41
 
 ureq-proto 0.7.2
   Licence: MIT OR Apache-2.0
   Source: https://crates.io/crates/ureq-proto/0.7.2
-  Text: 39, 41
+  Text: 40, 42
 
 utf8-zero 0.8.1
   Licence: MIT OR Apache-2.0
@@ -185,12 +190,12 @@ utf8-zero 0.8.1
 webpki-roots 1.0.12
   Licence: CDLA-Permissive-2.0
   Source: https://crates.io/crates/webpki-roots/1.0.12
-  Text: 42
+  Text: 43
 
 zeroize 1.9.2
   Licence: Apache-2.0 OR MIT
   Source: https://crates.io/crates/zeroize/1.9.2
-  Text: 39, 43
+  Text: 40, 44
 
 zmij 1.0.23
   Licence: MIT
@@ -2049,7 +2054,7 @@ DEALINGS IN THE SOFTWARE.
 Text 19
 ================================================================================
 
-Copyright (c) 2014 The Rust Project Developers
+Copyright (c) The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2077,6 +2082,36 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 Text 20
+================================================================================
+
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Text 21
 ================================================================================
 
 Copyright (c) 2006-2009 Graydon Hoare
@@ -2108,7 +2143,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 21
+Text 22
 ================================================================================
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -2116,7 +2151,7 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ================================================================================
-Text 22
+Text 23
 ================================================================================
 
 The MIT License (MIT)
@@ -2142,7 +2177,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 23
+Text 24
 ================================================================================
 
 This is free and unencumbered software released into the public domain.
@@ -2171,7 +2206,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ================================================================================
-Text 24
+Text 25
 ================================================================================
 
 Copyright (c) 2013-2025 The rust-url developers
@@ -2201,7 +2236,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 25
+Text 26
 ================================================================================
 
 *ring* uses an "ISC" license, like BoringSSL used to use, for new code
@@ -2215,7 +2250,7 @@ See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
 for the license to code that was sourced from the once_cell project.
 
 ================================================================================
-Text 26
+Text 27
 ================================================================================
 
 Apache License
@@ -2491,7 +2526,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Text 27
+Text 28
 ================================================================================
 
 Copyright 2015-2025 Brian Smith.
@@ -2509,7 +2544,7 @@ OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ================================================================================
-Text 28
+Text 29
 ================================================================================
 
 ISC License (ISC)
@@ -2529,7 +2564,7 @@ ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ================================================================================
-Text 29
+Text 30
 ================================================================================
 
 Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
@@ -2559,7 +2594,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 30
+Text 31
 ================================================================================
 
 Apache License
@@ -2765,7 +2800,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Text 31
+Text 32
 ================================================================================
 
 Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
@@ -2795,7 +2830,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 32
+Text 33
 ================================================================================
 
 Except as otherwise noted, this project is licensed under the following
@@ -2819,7 +2854,7 @@ The files under third-party/chromium are licensed as described in
 third-party/chromium/LICENSE.
 
 ================================================================================
-Text 33
+Text 34
 ================================================================================
 
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -2853,13 +2888,13 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Text 34
+Text 35
 ================================================================================
 
 MIT OR Apache-2.0
 
 ================================================================================
-Text 35
+Text 36
 ================================================================================
 
 Apache License
@@ -3065,7 +3100,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Text 36
+Text 37
 ================================================================================
 
 The MIT License (MIT)
@@ -3091,7 +3126,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 37
+Text 38
 ================================================================================
 
 UNICODE LICENSE V3
@@ -3135,7 +3170,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-Text 38
+Text 39
 ================================================================================
 
 // Copyright 2015-2016 Brian Smith.
@@ -3153,7 +3188,7 @@ Text 38
 // OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ================================================================================
-Text 39
+Text 40
 ================================================================================
 
 Apache License
@@ -3359,7 +3394,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Text 40
+Text 41
 ================================================================================
 
 MIT License
@@ -3385,7 +3420,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 41
+Text 42
 ================================================================================
 
 Copyright 2022 Martin Algesten
@@ -3397,7 +3432,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 42
+Text 43
 ================================================================================
 
 # Community Data License Agreement - Permissive - Version 2.0
@@ -3463,7 +3498,7 @@ of Data, including for example machine learning models and models'
 insights.
 
 ================================================================================
-Text 43
+Text 44
 ================================================================================
 
 Copyright (c) 2018-2026 The RustCrypto Project Developers

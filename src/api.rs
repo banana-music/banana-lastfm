@@ -7,12 +7,19 @@ use serde_json::Value;
 use std::fmt::Write as _;
 use std::io::{self, Read};
 use std::time::Duration;
+use ureq::config::IpFamily;
 
 const API_URL: &str = "https://ws.audioscrobbler.com/2.0/";
 const SIGN_IN_URL: &str = "https://www.last.fm/api/auth";
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// More than an answer about 50 plays.
 const MAX_ANSWER_BYTES: u64 = 256 * 1024;
+/// Banana's sandbox on the Mac refuses IPv6, and a refused address ends the call before the next one is tried.
+const IP_FAMILY: IpFamily = if cfg!(target_os = "macos") {
+    IpFamily::Ipv4Only
+} else {
+    IpFamily::Any
+};
 
 /// Why a call did not work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +117,7 @@ impl Service {
             secret: secret.into(),
             agent: ureq::Agent::config_builder()
                 .https_only(https_only)
+                .ip_family(IP_FAMILY)
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .timeout_global(Some(TIMEOUT))
@@ -293,7 +301,18 @@ fn fields(params: &mut Vec<(String, String)>, song: &Song, at: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, query_value, read, usable, usable_token};
+    use super::{API_URL, Error, Service, query_value, read, usable, usable_token};
+    use ureq::config::IpFamily;
+
+    #[test]
+    fn only_the_mac_leaves_ipv6_out() {
+        let service = Service::new(API_URL.into(), "testkey", "testsecret", true);
+        let family = service.agent.config().ip_family();
+        #[cfg(target_os = "macos")]
+        assert_eq!(family, IpFamily::Ipv4Only);
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(family, IpFamily::Any);
+    }
 
     #[test]
     fn a_token_may_hold_dashes_and_underscores_and_nothing_that_changes_the_link() {

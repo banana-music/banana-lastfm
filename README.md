@@ -15,7 +15,7 @@ Banana tells the add-on only about songs from Apple Music and from the Spotify a
 
 ## Install
 
-This works in Banana on Windows x64. A release that has the file `banana-lastfm-macos` also holds the add-on for Macs with Apple silicon, from macOS 15 on. Banana can't install add-ons on a Mac yet.
+This works in Banana on Windows x64. A release that has the file `banana-lastfm-macos` also holds the add-on for Macs with Apple silicon, from macOS 15 on. The steps are the same in a Banana for Mac that offers this add-on.
 
 1. In Banana, open Settings, then Integrations.
 2. Find Last.fm and press Install.
